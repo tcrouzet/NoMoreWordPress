@@ -54,10 +54,8 @@
   outline-offset: 0.2rem;
 }
 
-#search > div {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2rem;
+#search section + section {
+  margin-top: 2rem;
 }
 
 #search h2 {
@@ -76,19 +74,24 @@
 }
 
 #search li {
+  display: inline;
   max-width: none;
   margin: 0;
   padding: 0;
-  border-bottom: 1px solid var(--color-light);
 }
 
 #search li::before {
   content: none;
 }
 
+#search li + li::before {
+  content: " · ";
+  position: static;
+  font-size: inherit;
+  color: inherit;
+}
+
 #search li a:any-link {
-  display: block;
-  padding: 0.75rem 0;
   color: inherit;
 }
 
@@ -97,8 +100,7 @@
 }
 
 @media (max-width: 70ch) {
-  #search form,
-  #search > div {
+  #search form {
     grid-template-columns: 1fr;
   }
 }

@@ -122,6 +122,20 @@ class SubstackTests(unittest.TestCase):
         self.assertEqual(service.guess({"title": "Un billet", "pub_date": self.date.timestamp()}),
                          "https://example.test/p/un-billet")
 
+    def test_new_posts_keep_the_complete_word_at_the_slug_cutoff_without_csv(self):
+        service = Substack({"substack_fr": "https://example.test"})
+        cases = (
+            ("L’amour, c’est désirer le désir de l’autre", "lamour-cest-desirer-le-desir-de-lautre"),
+            ("Rien ne remplacera le plaisir d’écrire", "rien-ne-remplacera-le-plaisir-decrire"),
+            ("La littérature bio est-elle une imposture ?", "la-litterature-bio-est-elle-une-imposture"),
+            ("Thélyson Orélien me pousse à réécrire Antidote", "thelyson-orelien-me-pousse-a-reecrire"),
+            ("L’affaire Orélien révèle-t-elle une crise de la critique littéraire ?", "laffaire-orelien-revele-t-elle-une"),
+            ("La lettre posthume enfin révélée : un volume double pour mes abonnés", "la-lettre-posthume-enfin-revelee"),
+        )
+        for title, slug in cases:
+            with self.subTest(title=title):
+                self.assertEqual(service.guess({"title": title}), f"https://example.test/p/{slug}")
+
     def test_date_normalization_supports_timestamps_and_iso_dates(self):
         service = self.service()
         for value in (self.date, self.date.date(), self.date.timestamp(), self.date.isoformat(), "2026-11-20"):

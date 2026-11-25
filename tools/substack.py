@@ -10,7 +10,7 @@ import unicodedata
 class Substack:
     """Résout l'URL par correction manuelle, export publié puis heuristique."""
 
-    MAX_SLUG_LENGTH = 36  # <-- corrigé (était 48)
+    MAX_SLUG_LENGTH = 32
 
     # Seuil de similarité (0-1) en dessous duquel le repli flou
     # est jugé trop incertain pour être utilisé.
@@ -28,8 +28,6 @@ class Substack:
         self.parent_dir = os.path.dirname(script_dir) + os.sep
         if self.substack_post_csv:
             self.substack_post_csv = os.path.join(self.parent_dir, os.path.expanduser(self.substack_post_csv))
-
-        self.STOP_WORDS = {"un", "une", "le", "la", "les", "de", "des", "du", "et", "a", "en", "au", "aux", "ou", "ce", "se", "sa", "son"}
 
         self.slug_path = None
         if config.get('substack_slug_csv'):
@@ -132,17 +130,9 @@ class Substack:
         head = head.replace("'", "").replace("’", "")
         head = re.sub(r"[^a-z0-9]+", "-", head)
         head = re.sub(r"-{2,}", "-", head).strip("-")
-        if len(head) > self.MAX_SLUG_LENGTH:
-            truncated = head[: self.MAX_SLUG_LENGTH]
-            cuts_mid_word = head[self.MAX_SLUG_LENGTH] != "-"
-            if cuts_mid_word and "-" in truncated:
-                truncated = truncated.rsplit("-", 1)[0]
-            # recule encore tant que le dernier segment est un mot-outil
-            parts = truncated.strip("-").split("-")
-            while len(parts) > 1 and parts[-1] in self.STOP_WORDS:
-                parts = parts[:-1]
-            head = "-".join(parts)
-        return head
+        # Conserver le mot entier qui atteint le seuil de 32 caractères.
+        end = head.find("-", self.MAX_SLUG_LENGTH)
+        return head[:end] if end >= 0 else head
 
 
     def guess(self, post):
