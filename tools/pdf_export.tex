@@ -1,0 +1,81 @@
+\documentclass[twoside,twocolumn]{article}
+\usepackage[paperwidth=$page_width$mm,paperheight=$page_height$mm,inner=$inside-margin$mm,outer=$outside-margin$mm,top=$top-magin$mm,bottom=$bottom-magin$mm,noheadfoot]{geometry}
+\usepackage{fontspec}
+\directlua{
+  luaotfload.add_fallback("archivefallback", {
+    "[$fontpath$NotoSans-Regular.ttf]:mode=node;",
+    "[$fontpath$NotoSansSymbols2-Regular.ttf]:mode=node;",
+    "[DejaVuSans.ttf]:mode=node;",
+    "[HaranoAjiGothic-Regular.otf]:mode=node;",
+    "[NotoColorEmoji.ttf]:mode=harf;"
+  })
+}
+\setmainfont[Path={$fontpath$},BoldFont=BarlowCondensed-Bold.ttf,ItalicFont=BarlowCondensed-Italic.ttf,BoldItalicFont=BarlowCondensed-BoldItalic.ttf,RawFeature={fallback=archivefallback},Ligatures=NoCommon]{BarlowCondensed-Regular.ttf}
+\setmonofont[Path={$fontpath$},RawFeature={fallback=archivefallback}]{BarlowCondensed-Regular.ttf}
+\usepackage{graphicx,wrapfig,qrcode,needspace,enumitem,fvextra,longtable,booktabs,array,calc,eso-pic}
+\usepackage[soul]{lua-ul}
+\usepackage[hidelinks]{hyperref}
+\pagestyle{empty}
+\setlength{\columnsep}{4mm}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{0pt}
+\setlength{\intextsep}{0pt}
+\setlist{nosep,leftmargin=1em}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\DefineVerbatimEnvironment{verbatim}{Verbatim}{fontsize=\normalsize,breaklines=true,breakanywhere=true,breaksymbolleft={},breaksymbolright={}}
+\renewenvironment{quote}{\par\begingroup\itshape}{\par\endgroup}
+\makeatletter
+\renewcommand\normalsize{\@setfontsize\normalsize{7bp}{7.5bp}}
+\let\ArchivePutFigure\WF@putfigmaybe
+\def\WF@putfigmaybe{\setlength{\columnsep}{2mm}\ArchivePutFigure}
+\newwrite\archiveinfo
+\immediate\openout\archiveinfo=\jobname.archive
+\newcounter{archivepages}
+\AddToHook{shipout/after}{\stepcounter{archivepages}}
+\newcommand{\ArchiveArticle}[1]{%
+  \par\WFclear
+  \addvspace{3bp}\Needspace{22mm}%
+  \write\archiveinfo{#1,start,\thepage}%
+}
+\newcommand{\ArchiveEnd}[1]{%
+  \par
+  \ifnum\c@WF@wrappedlines>0
+    \vspace{\dimexpr\c@WF@wrappedlines\baselineskip\relax}%
+  \fi
+  \WFclear\write\archiveinfo{#1,end,\thepage}%
+}
+\AtEndDocument{\clearpage\immediate\write\archiveinfo{pages,\thearchivepages}\immediate\closeout\archiveinfo}
+\makeatother
+\begin{document}
+\AddToShipoutPictureFG*{\AtPageUpperLeft{\put(14mm,-14mm){\raisebox{-\height}{%
+  \begin{minipage}[t][\dimexpr\paperheight-28mm\relax][s]{\dimexpr\paperwidth-28mm\relax}
+    \centering
+    \vspace*{\stretch{1}}
+    {\fontsize{32}{36}\selectfont\textbf{$front_title$}\par}
+    \vspace{8mm}
+    {\fontsize{20}{24}\selectfont $front_start$\textendash{}$front_end$\par}
+    \vspace{16mm}
+    {\fontsize{18}{22}\selectfont $front_author$\par}
+    \vspace{\stretch{2}}
+    {\fontsize{10}{12}\selectfont $front_copyright$\par}
+    \vspace{0pt}
+  \end{minipage}%
+}}}}
+\null\clearpage
+\null\clearpage
+\AddToShipoutPictureFG{\AtTextLowerLeft{\put(.5\textwidth,1bp){\makebox(0,0){\normalfont\fontsize{7bp}{7bp}\selectfont\thepage}}}}
+\normalsize\raggedright\raggedbottom
+\hyphenpenalty=10000\exhyphenpenalty=10000
+$body$
+\par\WFclear
+\ifodd\value{page}\clearpage\fi
+\Needspace{4\baselineskip}
+% La réserve peut changer de page : contrôler à nouveau la parité.
+\ifodd\value{page}\null\clearpage\fi
+\vspace*{\fill}
+{\centering
+\textbf{Achevé d’imprimer}\par
+Le $export_date$.\par
+$sign_count$ millions de signes.\par
+}
+\end{document}

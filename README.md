@@ -252,6 +252,44 @@ python3 ./tools/gen.py 727
 argument à `gen.py`. Le script ne pousse aucun dépôt Git : la publication reste
 une opération séparée, volontaire.
 
+### Exporter le blog en PDF
+
+```sh
+./pdf.sh tcrouzet
+./pdf.sh 727
+```
+
+Pandoc et LuaLaTeX doivent être installés (TeX Live/MacTeX complet). L'export lit la base existante en lecture seule via `get_blog_posts()`, reprend ses URL et classe les articles du plus ancien au plus récent. Les pages, livres et articles marqués `private` ou `invisible` sont exclus. Il ne régénère ni ne publie le site.
+
+Sans limite, le résultat est `_output/<site>.pdf`, accompagné d'un index `_output/<site>.csv` avec les URL et les pages de début et de fin. Avec la limite activée, la commande génère `_output/<site>-volume-1.pdf`, puis les volumes suivants jusqu'à épuisement des articles, chacun avec son index CSV. Elle affiche leur nombre de pages et leur dernier article. Les anciens fichiers d'export ne sont pas supprimés.
+
+Le format se règle dans la section `pdf` de `sites/<site>.yml`. Toutes les dimensions sont en millimètres ; les marges intérieure et extérieure sont en miroir. Les clés `top-magin` et `bottom-magin` sont conservées telles quelles.
+
+```yaml
+pdf:
+  title: "tcrouzet.com"
+  author: "Thierry Crouzet"
+  copyright: "(cc) Thierry Crouzet 2027"
+  page_width: 203.2
+  page_height: 254
+  top-magin: 6.35
+  bottom-magin: 6.35
+  outside-margin: 6.35
+  inside-margin: 22.3
+  max-pages: 828
+  limit: false
+```
+
+Le PDF contient uniquement l'intérieur du livre, sans couverture d'impression. Il commence par une page de garde blanche, textes centrés : `pdf.title`, `pdf.author` et années du premier et du dernier article effectivement inclus, sans mention du numéro de volume. Sans ces deux champs, le titre et l'auteur du site sont repris. Le texte de `pdf.copyright` apparaît en bas de cette page ; à défaut, le copyright reprend l'auteur et l'année de génération. Le verso reste entièrement blanc. Ces deux pages n'affichent pas de numéro mais sont comptées : le texte et les positions de l'index CSV commencent donc page 3.
+
+`limit: false` exporte tout le blog, même au-delà de `max-pages`. Avec `limit: true`, chaque volume respecte le plafond, garde et verso compris, et se termine si possible sur la dernière année entière qui y tient. Le volume suivant reprend au premier article non inclus, sans omission ni doublon. L'année est celle de la date de publication enregistrée en base. Si aucune année entière ne tient, le volume conserve les articles complets tenant dans le plafond et le signale. Si le premier article et les deux pages liminaires dépassent à eux seuls la limite, l'export s'arrête avec une erreur et le PDF précédent reste intact. Sans section `pdf`, le format initial 209,55 × 279,4 mm est conservé, sans limite.
+
+Le gabarit `tools/pdf_export.tex` conserve les deux colonnes, Barlow Condensed 7/7,5 points et les QR de 15 mm. Les italiques et les gras italiques utilisent leurs vraies fontes Barlow Condensed. Les libellés des liens sont soulignés ; leurs adresses ne sont pas ajoutées au texte. Les images sont omises, les légendes déjà présentes dans le texte sont conservées. Les polices de secours Noto, DejaVu et Harano Aji servent uniquement aux caractères absents de Barlow. Les fichiers intermédiaires restent dans `_temp/pdf-<site>/` ; les bibliothèques Python PDF ne sont pas nécessaires.
+
+Le numéro de page apparaît en bas des colonnes, centré dans l'entrecolonne, en tenant compte des marges en miroir. Chaque volume se termine par un achevé d'imprimer centré dans sa colonne, en bas de la dernière page paire. Des pages sont ajoutées si nécessaire pour respecter cette position. L'achevé indique la date locale de génération, sans heure ni fuseau, et le nombre de signes arrondi au dixième de million, par exemple « 8,5 millions de signes ». Ce total compte le texte normalisé en Unicode NFC des seuls articles inclus, titres et dates compris, espaces compris ; il exclut les sauts de ligne, les balises et marques de mise en page, les URL des QR, les numéros de page, la garde et l'achevé lui-même. L'achevé et les pages ajoutées sont inclus dans la pagination et dans le plafond si `limit: true`.
+
+LaTeX met les matrices des QR en cache dans `_temp/pdf-<site>/archive.aux`, partagé entre les volumes. Les QR des autres volumes sont conservés. Un changement de format ou de marges réutilise les QR dont l'URL et les paramètres d'encodage sont inchangés ; seule la composition doit être refaite. Le premier calcul des QR est plus long que leur réutilisation.
+
 ### Synchroniser le miroir Markdown
 
 ```sh

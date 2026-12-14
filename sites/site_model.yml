@@ -108,6 +108,20 @@ REPO_OWNER: ""
 # Ne jamais versionner un token réel dans ce fichier.
 GITHUB_TOKEN: ""
 
+# Export PDF indépendant, dimensions et marges en millimètres.
+pdf:
+  title: "Nom du site" # facultatif : sinon title du site
+  author: "Nom de l'auteur" # facultatif : sinon author du site
+  # copyright: "(cc) Nom de l'auteur 2027" # sinon © author et année de génération
+  page_width: 203.2
+  page_height: 254
+  top-magin: 6.35
+  bottom-magin: 6.35
+  outside-margin: 6.35
+  inside-margin: 22.3
+  max-pages: 828
+  limit: false
+
 # ---------------------------------------------------------------------------
 # Import WordPress historique uniquement (sans utilité pour une génération
 # Markdown normale). Laisser vide si aucune migration n'est prévue.
