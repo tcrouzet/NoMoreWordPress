@@ -109,7 +109,9 @@ REPO_OWNER: ""
 GITHUB_TOKEN: ""
 
 # Export PDF indépendant, dimensions et marges en millimètres.
+pdf_exclude: [] # tags exclus du PDF, en plus de private et invisible
 pdf:
+  type: paperback
   title: "Nom du site" # facultatif : sinon title du site
   author: "Nom de l'auteur" # facultatif : sinon author du site
   # copyright: "(cc) Nom de l'auteur 2027" # sinon © author et année de génération
@@ -121,6 +123,16 @@ pdf:
   inside-margin: 22.3
   max-pages: 828
   limit: false
+  justification: false # true : texte justifié ; false : aligné à gauche ; césure désactivée dans les deux cas
+  # cover: # facultatif : couverture séparée, uniquement pour type: paperback
+  #   spine-per-page: 0.05969 # épaisseur par page du PDF, pas par feuille ; selon le papier
+  #   bleed: 3.175
+  #   safe-margin: 3.175
+  #   margin: 10 # retrait supplémentaire du texte de première ; ajouté à safe-margin ; défaut 0
+  #   spine-safe-margin: 1.5875
+  #   color: "F7F4B1" # première/quatrième et texte du dos ; défaut FFD500
+  #   spine-color: "0" # noir ; sinon 6 chiffres hexadécimaux sans #
+  #   spine-overlay: 10 # mm de débord du fond du dos sur chaque côté ; défaut 0
 
 # ---------------------------------------------------------------------------
 # Import WordPress historique uniquement (sans utilité pour une génération

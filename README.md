@@ -257,16 +257,24 @@ une opération séparée, volontaire.
 ```sh
 ./pdf.sh tcrouzet
 ./pdf.sh 727
+./pdf.sh cover          # seulement les couvertures de tcrouzet
+./pdf.sh 727 cover      # seulement les couvertures de 727
 ```
 
-Pandoc et LuaLaTeX doivent être installés (TeX Live/MacTeX complet). L'export lit la base existante en lecture seule via `get_blog_posts()`, reprend ses URL et classe les articles du plus ancien au plus récent. Les pages, livres et articles marqués `private` ou `invisible` sont exclus. Il ne régénère ni ne publie le site.
+Pandoc et LuaLaTeX doivent être installés (TeX Live/MacTeX complet). L'export lit la base existante en lecture seule via `get_blog_posts()`, reprend ses URL et classe les articles du plus ancien au plus récent. Les pages, livres et articles marqués `private` ou `invisible` sont exclus. La liste `pdf_exclude`, à la racine du YAML du site, exclut aussi tout article portant l'un des tags indiqués, même si ce n'est pas son premier tag. Ces exclusions concernent uniquement le PDF. L'export ne régénère ni ne publie le site.
 
 Sans limite, le résultat est `_output/<site>.pdf`, accompagné d'un index `_output/<site>.csv` avec les URL et les pages de début et de fin. Avec la limite activée, la commande génère `_output/<site>-volume-1.pdf`, puis les volumes suivants jusqu'à épuisement des articles, chacun avec son index CSV. Elle affiche leur nombre de pages et leur dernier article. Les anciens fichiers d'export ne sont pas supprimés.
+
+Le mode `cover` ne recompose pas les intérieurs, ne touche pas aux CSV et ne lit pas la base SQLite. Il utilise les PDF déjà présents dans `_output/`, dont LuaTeX relit le nombre réel de pages, et leurs index CSV pour retrouver les années. Avec `pdf.limit: true`, il traite les fichiers `<site>-volume-N.pdf` existants ; sinon `<site>.pdf`. Les PDF intérieurs et leurs CSV doivent donc déjà exister. Ce mode convient aux changements de couleur, de débord ou de présentation de la couverture ; un changement du format intérieur exige d'abord une génération complète.
 
 Le format se règle dans la section `pdf` de `sites/<site>.yml`. Toutes les dimensions sont en millimètres ; les marges intérieure et extérieure sont en miroir. Les clés `top-magin` et `bottom-magin` sont conservées telles quelles.
 
 ```yaml
+pdf_exclude:
+  - "digest"
+
 pdf:
+  type: paperback
   title: "tcrouzet.com"
   author: "Thierry Crouzet"
   copyright: "(cc) Thierry Crouzet 2027"
@@ -278,15 +286,29 @@ pdf:
   inside-margin: 22.3
   max-pages: 828
   limit: false
+  justification: false
+  cover: # facultatif : couverture broché séparée, dimensions en mm
+    spine-per-page: 0.05969 # par page du PDF, pas par feuille
+    bleed: 3.175
+    safe-margin: 3.175
+    margin: 10 # retrait supplémentaire du texte de première, ajouté à safe-margin
+    spine-safe-margin: 1.5875
+    color: "F7F4B1" # couleur de première/quatrième et du texte sur le dos
+    spine-color: "0" # noir ; sinon 6 chiffres hexadécimaux sans #
+    spine-overlay: 10 # débord du fond du dos, en mm de chaque côté
 ```
 
-Le PDF contient uniquement l'intérieur du livre, sans couverture d'impression. Il commence par une page de garde blanche, textes centrés : `pdf.title`, `pdf.author` et années du premier et du dernier article effectivement inclus, sans mention du numéro de volume. Sans ces deux champs, le titre et l'auteur du site sont repris. Le texte de `pdf.copyright` apparaît en bas de cette page ; à défaut, le copyright reprend l'auteur et l'année de génération. Le verso reste entièrement blanc. Ces deux pages n'affichent pas de numéro mais sont comptées : le texte et les positions de l'index CSV commencent donc page 3.
+Le PDF intérieur commence par une page de garde blanche, textes centrés : `pdf.title`, `pdf.author` et années du premier et du dernier article effectivement inclus, sans mention du numéro de volume. Sans ces deux champs, le titre et l'auteur du site sont repris. Le texte de `pdf.copyright` apparaît en bas de cette page ; à défaut, le copyright reprend l'auteur et l'année de génération. Le verso reste entièrement blanc. Ces deux pages n'affichent pas de numéro mais sont comptées : le texte et les positions de l'index CSV commencent donc page 3.
+
+Avec `pdf.type: paperback` et `pdf.cover`, chaque intérieur reçoit une couverture dépliée séparée : `_output/<site>-cover.pdf` ou `_output/<site>-volume-N-cover.pdf`. Une seule page, quatrième à gauche, dos au centre et première à droite, sans traits de coupe imprimés. Le gabarit `tools/pdf_cover.tex` affiche le titre, les années des articles inclus et l'auteur. La quatrième reste vierge. `color` définit la couleur de première/quatrième et celle du texte sur le dos ; `spine-color` celle du fond du dos. Ces couleurs utilisent 6 chiffres hexadécimaux sans `#` ; `"0"` signifie noir. Sans ces paramètres, le jaune `FFD500` et le noir sont conservés. Sans `pdf.cover`, aucune couverture n'est générée ; cette formule n'est pas appliquée aux autres reliures.
+
+Le dos vaut `nombre réel de pages du PDF intérieur × spine-per-page`, garde, pages blanches et achevé compris. La largeur totale vaut `2 × page_width + dos + 2 × bleed` ; la hauteur vaut `page_height + 2 × bleed`. `spine-overlay` étend le fond du dos sur la première et la quatrième, de chaque côté, sans changer l'épaisseur physique du dos ni les dimensions de la planche ; sa valeur par défaut est 0. Le texte de première reçoit un retrait de `safe-margin + margin` depuis la bande débordante et la coupe extérieure ; `margin` vaut 0 par défaut. Son centrage horizontal porte sur la zone imprimée colorée, hors fond perdu et hors débord du dos. Le titre conserve sa position verticale ; les dates sont à mi-distance du titre et du nom de l'auteur. `spine-safe-margin` réserve le retrait de chaque côté du titre de tranche, indépendamment de `margin`. Ce titre s'agrandit ou se réduit sans déformation pour occuper au maximum 80 % de la zone sûre du dos en largeur et en longueur ; si les deux marges occupent toute la largeur du dos, son titre est omis et l'export le signale. Les coefficients sont à adapter au papier et aux consignes de l'imprimeur.
 
 `limit: false` exporte tout le blog, même au-delà de `max-pages`. Avec `limit: true`, chaque volume respecte le plafond, garde et verso compris, et se termine si possible sur la dernière année entière qui y tient. Le volume suivant reprend au premier article non inclus, sans omission ni doublon. L'année est celle de la date de publication enregistrée en base. Si aucune année entière ne tient, le volume conserve les articles complets tenant dans le plafond et le signale. Si le premier article et les deux pages liminaires dépassent à eux seuls la limite, l'export s'arrête avec une erreur et le PDF précédent reste intact. Sans section `pdf`, le format initial 209,55 × 279,4 mm est conservé, sans limite.
 
-Le gabarit `tools/pdf_export.tex` conserve les deux colonnes, Barlow Condensed 7/7,5 points et les QR de 15 mm. Les italiques et les gras italiques utilisent leurs vraies fontes Barlow Condensed. Les libellés des liens sont soulignés ; leurs adresses ne sont pas ajoutées au texte. Les images sont omises, les légendes déjà présentes dans le texte sont conservées. Les polices de secours Noto, DejaVu et Harano Aji servent uniquement aux caractères absents de Barlow. Les fichiers intermédiaires restent dans `_temp/pdf-<site>/` ; les bibliothèques Python PDF ne sont pas nécessaires.
+Le gabarit `tools/pdf_export.tex` conserve les deux colonnes, Barlow Condensed 7/7,5 points et les QR de 15 mm. `pdf.justification: true` justifie les paragraphes ; `false` (valeur par défaut) conserve l'alignement à gauche. La césure automatique est désactivée dans les deux cas pour faciliter l'OCR. Les listes numérotées utilisent des étiquettes à largeur naturelle pour garder les numéros dans la colonne, même à plusieurs chiffres. Les italiques et les gras italiques utilisent leurs vraies fontes Barlow Condensed. Les balises HTML `<sup>` et `<sub>` sont conservées par Pandoc pour les exposants et les indices. Les libellés des liens sont soulignés ; leurs adresses ne sont pas ajoutées au texte. Les images sont omises, les légendes déjà présentes dans le texte sont conservées. Les polices de secours Noto, DejaVu et Harano Aji servent uniquement aux caractères absents de Barlow. Les fichiers intermédiaires restent dans `_temp/pdf-<site>/` ; les bibliothèques Python PDF ne sont pas nécessaires.
 
-Le numéro de page apparaît en bas des colonnes, centré dans l'entrecolonne, en tenant compte des marges en miroir. Chaque volume se termine par un achevé d'imprimer centré dans sa colonne, en bas de la dernière page paire. Des pages sont ajoutées si nécessaire pour respecter cette position. L'achevé indique la date locale de génération, sans heure ni fuseau, et le nombre de signes arrondi au dixième de million, par exemple « 8,5 millions de signes ». Ce total compte le texte normalisé en Unicode NFC des seuls articles inclus, titres et dates compris, espaces compris ; il exclut les sauts de ligne, les balises et marques de mise en page, les URL des QR, les numéros de page, la garde et l'achevé lui-même. L'achevé et les pages ajoutées sont inclus dans la pagination et dans le plafond si `limit: true`.
+Le numéro de page apparaît en bas des colonnes, centré dans l'entrecolonne, en tenant compte des marges en miroir. Chaque volume se termine par un achevé d'imprimer centré sur toute la page, en bas de la dernière page paire, sans folio. Des pages sont ajoutées si nécessaire pour réserver ce bas de page sans empiéter sur les colonnes du texte ; les pages blanches ajoutées n'affichent pas de folio non plus. L'achevé indique la date locale de génération, sans heure ni fuseau, et le nombre de signes arrondi au dixième de million, par exemple « 8,5 millions de signes ». Ce total compte le texte normalisé en Unicode NFC des seuls articles inclus, titres et dates compris, espaces compris ; il exclut les sauts de ligne, les balises et marques de mise en page, les URL des QR, les numéros de page, la garde et l'achevé lui-même. L'achevé et les pages ajoutées sont inclus dans la pagination et dans le plafond si `limit: true`.
 
 LaTeX met les matrices des QR en cache dans `_temp/pdf-<site>/archive.aux`, partagé entre les volumes. Les QR des autres volumes sont conservés. Un changement de format ou de marges réutilise les QR dont l'URL et les paramètres d'encodage sont inchangés ; seule la composition doit être refaite. Le premier calcul des QR est plus long que leur réutilisation.
 

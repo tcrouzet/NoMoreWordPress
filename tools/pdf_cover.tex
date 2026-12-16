@@ -1,0 +1,60 @@
+\documentclass{article}
+\usepackage[paperwidth=$width$mm,paperheight=$height$mm,margin=0pt,noheadfoot]{geometry}
+\usepackage{fontspec}
+\directlua{
+  luaotfload.add_fallback("coverfallback", {
+    "[$fontpath$NotoSans-Regular.ttf]:mode=node;",
+    "[$fontpath$NotoSansSymbols2-Regular.ttf]:mode=node;",
+    "[DejaVuSans.ttf]:mode=node;",
+    "[HaranoAjiGothic-Regular.otf]:mode=node;",
+    "[NotoColorEmoji.ttf]:mode=harf;"
+  })
+}
+\setmainfont[Path={$fontpath$},BoldFont=BarlowCondensed-Bold.ttf,RawFeature={fallback=coverfallback},Ligatures=NoCommon]{BarlowCondensed-Regular.ttf}
+\usepackage{graphicx,xcolor,eso-pic}
+\definecolor{covercolor}{HTML}{$color$}
+\definecolor{spinecolor}{HTML}{$spine_color$}
+\pagecolor{covercolor}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\newlength{\CoverHeight}
+\setlength{\CoverHeight}{$front_height$mm}
+\newsavebox{\CoverBox}
+\newcommand{\CoverFit}[3]{%
+  \begingroup
+  \sbox{\CoverBox}{#3}%
+  \ifdim\wd\CoverBox>#1\relax
+    \sbox{\CoverBox}{\resizebox{#1}{!}{\usebox{\CoverBox}}}%
+  \fi
+  \ifdim\dimexpr\ht\CoverBox+\dp\CoverBox\relax>#2\relax
+    \sbox{\CoverBox}{\resizebox*{!}{#2}{\usebox{\CoverBox}}}%
+  \fi
+  \usebox{\CoverBox}%
+  \endgroup
+}
+\begin{document}
+\AddToShipoutPictureBG*{\AtPageLowerLeft{%
+  \put($band_left$mm,0){\color{spinecolor}\rule{$band_width$mm}{\paperheight}}%
+}}
+\AddToShipoutPictureFG*{\AtPageLowerLeft{%
+  \put($front_center$mm,$front_title_y$mm){\makebox(0,0){%
+    \CoverFit{$front_width$mm}{$front_title_height$mm}{\fontsize{80}{84}\selectfont\bfseries $front_title$}%
+  }}%
+  \put($front_center$mm,$front_dates_y$mm){\makebox(0,0){%
+    \CoverFit{$front_width$mm}{.12\CoverHeight}{\fontsize{32}{36}\selectfont $front_start$\textendash{}$front_end$}%
+  }}%
+  \put($front_center$mm,$front_author_y$mm){\makebox(0,0){%
+    \CoverFit{$front_width$mm}{.1\CoverHeight}{\fontsize{32}{36}\selectfont $front_author$}%
+  }}%
+$if(spine_title)$
+  \put($spine_center$mm,$mid_y$mm){\makebox(0,0){\color{covercolor}%
+    \rotatebox[origin=c]{90}{\CoverFit{$spine_text_length$mm}{$spine_text_width$mm}{%
+      \resizebox*{!}{$spine_text_width$mm}{%
+        \fontsize{20}{24}\selectfont\bfseries\strut $front_title$\quad $front_start$\textendash{}$front_end$%
+      }%
+    }}%
+  }}%
+$endif$
+}}
+\null
+\end{document}

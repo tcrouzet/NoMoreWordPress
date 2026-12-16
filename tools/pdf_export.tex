@@ -21,6 +21,7 @@
 \setlength{\parindent}{0pt}
 \setlength{\intextsep}{0pt}
 \setlist{nosep,leftmargin=1em}
+\setlist[enumerate]{wide=0pt,leftmargin=1em,labelsep=0.5em}
 \providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
 \DefineVerbatimEnvironment{verbatim}{Verbatim}{fontsize=\normalsize,breaklines=true,breakanywhere=true,breaksymbolleft={},breaksymbolright={}}
 \renewenvironment{quote}{\par\begingroup\itshape}{\par\endgroup}
@@ -64,18 +65,30 @@
 \null\clearpage
 \null\clearpage
 \AddToShipoutPictureFG{\AtTextLowerLeft{\put(.5\textwidth,1bp){\makebox(0,0){\normalfont\fontsize{7bp}{7bp}\selectfont\thepage}}}}
-\normalsize\raggedright\raggedbottom
+\normalsize\raggedbottom
+$if(justification)$
+\sloppy
+$else$
+\raggedright
+$endif$
 \hyphenpenalty=10000\exhyphenpenalty=10000
 $body$
 \par\WFclear
 \ifodd\value{page}\clearpage\fi
 \Needspace{4\baselineskip}
-% La réserve peut changer de page : contrôler à nouveau la parité.
+% La colonne gauche déjà remplie empêcherait un achevé pleine largeur.
+\makeatletter
+\if@firstcolumn\else\clearpage\fi
+\makeatother
+\ClearShipoutPictureFG
 \ifodd\value{page}\null\clearpage\fi
-\vspace*{\fill}
-{\centering
-\textbf{Achevé d’imprimer}\par
-Le $export_date$.\par
-$sign_count$ millions de signes.\par
-}
+\AddToShipoutPictureFG*{\AtPageLowerLeft{\put(.5\paperwidth,$bottom-magin$mm){\makebox(0,0)[b]{%
+  \begin{minipage}{\textwidth}
+    \centering
+    \textbf{Achevé d’imprimer}\par
+    Le $export_date$.\par
+    $sign_count$ millions de signes.\par
+  \end{minipage}%
+}}}}
+\null\clearpage
 \end{document}
