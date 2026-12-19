@@ -1,6 +1,10 @@
 \documentclass[twoside,twocolumn]{article}
 \usepackage[paperwidth=$page_width$mm,paperheight=$page_height$mm,inner=$inside-margin$mm,outer=$outside-margin$mm,top=$top-magin$mm,bottom=$bottom-magin$mm,noheadfoot]{geometry}
 \usepackage{fontspec}
+$if(hyphenation)$
+\usepackage{babel}
+\babelprovide[import,main]{french}
+$endif$
 \directlua{
   luaotfload.add_fallback("archivefallback", {
     "[$fontpath$NotoSans-Regular.ttf]:mode=node;",
@@ -14,6 +18,8 @@
 \setmonofont[Path={$fontpath$},RawFeature={fallback=archivefallback}]{BarlowCondensed-Regular.ttf}
 \usepackage{graphicx,wrapfig,qrcode,needspace,enumitem,fvextra,longtable,booktabs,array,calc,eso-pic}
 \usepackage[soul]{lua-ul}
+% Initialiser le paragraphe avant le groupe de soulignement préserve l'habillage.
+\protected\def\ul{\leavevmode\underLine}
 \usepackage[hidelinks]{hyperref}
 \pagestyle{empty}
 \setlength{\columnsep}{4mm}
@@ -29,6 +35,18 @@
 \renewcommand\normalsize{\@setfontsize\normalsize{7bp}{7.5bp}}
 \let\ArchivePutFigure\WF@putfigmaybe
 \def\WF@putfigmaybe{\setlength{\columnsep}{2mm}\ArchivePutFigure}
+\let\ArchiveFinishWrap\WF@finale
+\def\WF@finale{%
+  \ifx\parshape\WF@fudgeparshape
+    \ifx\WF@pspars\@empty\else
+      % La liste a mémorisé la largeur réduite : rétablir sa largeur hors QR.
+      \afterassignment\@tempdimb\@tempdima\WF@pspars
+      \advance\@tempdima-\WF@adjtlm \advance\@tempdimb\WF@adjlw
+      \edef\WF@pspars{\the\@tempdima\space\the\@tempdimb}%
+    \fi
+  \fi
+  \ArchiveFinishWrap
+}
 \newwrite\archiveinfo
 \immediate\openout\archiveinfo=\jobname.archive
 \newcounter{archivepages}
@@ -64,14 +82,21 @@
 }}}}
 \null\clearpage
 \null\clearpage
-\AddToShipoutPictureFG{\AtTextLowerLeft{\put(.5\textwidth,1bp){\makebox(0,0){\normalfont\fontsize{7bp}{7bp}\selectfont\thepage}}}}
+\AddToShipoutPictureFG{\AtTextLowerLeft{\put(.5\textwidth,1bp){\makebox(0,0)[b]{\normalfont\fontsize{7bp}{7bp}\selectfont\thepage}}}}
 \normalsize\raggedbottom
 $if(justification)$
 \sloppy
 $else$
 \raggedright
 $endif$
+$if(hyphenation)$
+$if(justification)$$else$
+\rightskip=0pt plus 2em
+$endif$
+\hyphenpenalty=50\exhyphenpenalty=50
+$else$
 \hyphenpenalty=10000\exhyphenpenalty=10000
+$endif$
 $body$
 \par\WFclear
 \ifodd\value{page}\clearpage\fi

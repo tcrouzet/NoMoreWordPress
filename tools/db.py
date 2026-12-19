@@ -4,11 +4,10 @@ import re
 import json
 import html
 import shlex
-import shutil
 import datetime
 from bs4 import BeautifulSoup
 from datetime import date
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 import markdown
 import frontmatter as ft
 import tools
@@ -503,25 +502,34 @@ class Db:
                     print(f"Refuse deleting outside export: {target}")
                     continue
                 if os.path.isdir(target):
-                    shutil.rmtree(target)
-                    print(f"Deleted export directory: {target}")
+                    for filename in ('index.html', 'content.html'):
+                        exported_file = os.path.join(target, filename)
+                        if os.path.isfile(exported_file):
+                            os.remove(exported_file)
+                            print(f"Deleted export: {exported_file}")
+                    if not os.listdir(target):
+                        os.rmdir(target)
 
-    def remove_exports_replaced_by_reset(self, previous_posts):
-        """Nettoie les anciennes URL après reconstruction du site courant."""
+    def remove_replaced_exports(self, previous_posts):
+        """Nettoie les anciennes URL du site courant et retourne les changements."""
         current_rows = self.conn.execute(
             'SELECT path_md, url FROM posts WHERE site = ?',
             (self.site,)
         ).fetchall()
         current_urls = {row['path_md']: row['url'] for row in current_rows}
+        active_urls = set(current_urls.values())
+        replacements = {}
         deleted_count = 0
         for post in previous_posts:
             current_url = current_urls.get(post['path_md'])
-            if current_url != post['url']:
+            if current_url != post['url'] and post['url'] not in active_urls:
                 self.remove_exported_post(post)
+                if current_url:
+                    replacements[post['url']] = current_url
             if current_url is None:
                 deleted_count += 1
         self.deleted_posts += deleted_count
-        return deleted_count
+        return replacements
 
     def delete_missing_posts(self, present_paths):
         """Supprime les posts du site courant dont le Markdown n'existe plus."""
@@ -686,10 +694,10 @@ class Db:
         return cursor.fetchall()
 
 
-    def get_blog_posts(self, exclude_tags=None, limit=None):
+    def get_blog_posts(self, exclude_tags=None, limit=None, include_tags=None):
         """
         Retourne tous les posts de blog (type=0) avec les infos de leur premier tag associé.
-        Exclut les posts qui contiennent les tags spécifiés.
+        Filtre les posts selon leurs tags d'inclusion et d'exclusion.
         """
         if limit is not None and (
             not isinstance(limit, int) or isinstance(limit, bool) or limit < 0
@@ -701,10 +709,11 @@ class Db:
         where_clause = "WHERE p.site = ? AND p.type = 0"
         params = [self.site]
         
-        if exclude_tags:
-            placeholders = ','.join('?' for _ in exclude_tags)
-            where_clause += f" AND p.id NOT IN (SELECT DISTINCT c.con_post_id FROM connectors c INNER JOIN tags t ON c.con_tag_id = t.tag_id WHERE t.tag_slug IN ({placeholders}))"
-            params.extend(exclude_tags)
+        for tags, operator in ((exclude_tags, 'NOT IN'), (include_tags, 'IN')):
+            if tags:
+                placeholders = ','.join('?' for _ in tags)
+                where_clause += f" AND p.id {operator} (SELECT DISTINCT c.con_post_id FROM connectors c INNER JOIN tags t ON c.con_tag_id = t.tag_id WHERE t.tag_slug IN ({placeholders}))"
+                params.extend(tags)
 
         limit_clause = ""
         if limit is not None:
@@ -1309,29 +1318,20 @@ class Db:
         return re.match(pattern, path) is not None
 
 
-    def relative_to_absolute(self, path_md, relative_url, pub_date, post_type):
-        
-        directory_path = os.path.dirname(path_md)
-        full_path = os.path.normpath(os.path.join(directory_path, relative_url.replace(".md","")))
-        absolute_path = os.path.abspath(full_path)
-        url = os.path.relpath(absolute_path, self.parent_dir).strip("/")
-
-        if self.is_valid_year_month_path(url):
-            #C'est un post, faut ajouter le jour
-            found_post = self.get_post_by_path(url+".md")
-            if found_post:
-                url = self.post_url( found_post['path_md'], pub_date, post_type )
-            elif "#com" in url:
-                #Non géré
-                pass
-            else:
-                pass
-                # print("Unknown url", url, "dans:", post['path_md'])
-                # exit()
-        return "/" + url
+    def relative_to_absolute(self, path_md, relative_url):
+        parsed = urlparse(relative_url)
+        target_path = unquote(parsed.path)
+        if target_path.startswith('/'):
+            target_path = target_path.lstrip('/')
+        else:
+            target_path = os.path.join(os.path.dirname(path_md), target_path)
+        found_post = self.get_post_by_path(os.path.normpath(target_path))
+        if found_post:
+            return parsed._replace(path=found_post['url']).geturl()
+        return relative_url
     
 
-    def link_manager(self, html, path_md, pub_date, post_type) ->str:
+    def link_manager(self, html, path_md, replacements=None) ->str:
 
         soup = BeautifulSoup(html, 'html.parser')
         links = soup.find_all('a')
@@ -1345,10 +1345,15 @@ class Db:
             if not href:
                 continue
 
-            if href.endswith(".md") and not href.startswith("http"):
-                #internal
-                link['href'] = self.relative_to_absolute(path_md, href, pub_date, post_type)
+            parsed = urlparse(href)
+            if not parsed.scheme and not parsed.netloc and parsed.path.endswith('.md'):
+                link['href'] = self.relative_to_absolute(path_md, href)
                 continue
+
+            if replacements and (not parsed.netloc or parsed.netloc == site_netloc):
+                replacement = replacements.get(parsed.path)
+                if replacement:
+                    link['href'] = parsed._replace(path=replacement).geturl()
 
             # Liens externes: ajouter rel="noopener noreferrer"
             # on ignore ancres, mailto, tel, etc.
@@ -1384,6 +1389,15 @@ class Db:
             url = "/" + "/".join(url_parts) + "/"
 
         return url
+
+    def post_type(self, path_md, tags, frontmatter):
+        if any(tag in tags for tag in self.config.get('pages', [])):
+            if 'page' in tags:
+                return 1
+            return 2 if frontmatter and 'baseline' in frontmatter else 1
+        if path_md.startswith('routes'):
+            return 4
+        return 1 if os.path.dirname(path_md) == '' else 0
     
     def comments(self, path_md):
         try:
@@ -1608,18 +1622,6 @@ class Db:
         thumb_found = False
         first_image = True
 
-        if path_md.startswith('routes'):
-            post_type = 4
-        elif path_md.startswith('books'):
-            post_type = 2
-        elif (
-            os.path.dirname(path_md) == ''
-            or any(path_md.startswith(prefix) for prefix in self.config['pages'])
-        ):
-            post_type = 1
-        else:
-            post_type = 0
-        
         try:
             with open(path, 'r', encoding='utf-8') as file:
                 lines = file.readlines()
@@ -1754,7 +1756,7 @@ class Db:
             content = self.normalise_md(content)
             content = self.to_html(content)
 
-            content = self.link_manager(content, path_md, pub_date, post_type)
+            post_type = self.post_type(path_md, tags, frontmatter)
 
             if (
                 not thumb_path
@@ -1839,12 +1841,11 @@ class Db:
             raise FileNotFoundError(f"Vault directory not found: {root_dir}")
 
         self.create_tables(reset=False)
-        previous_posts = []
+        previous_posts = self.conn.execute(
+            'SELECT id, path_md, url FROM posts WHERE site = ?',
+            (self.site,)
+        ).fetchall()
         if reset:
-            previous_posts = self.conn.execute(
-                'SELECT id, path_md, url FROM posts WHERE site = ?',
-                (self.site,)
-            ).fetchall()
             self.reset_site()
 
         total = self.count_md_files(root_dir)
@@ -1888,8 +1889,26 @@ class Db:
                 pbar.update(1)
 
         self.delete_missing_posts(present_paths)
-        if reset:
-            self.remove_exports_replaced_by_reset(previous_posts)
+        for post in self.get_posts():
+            tags = json.loads(post['tags'] or '[]')
+            if not any(tag in tags for tag in self.config.get('pages', [])):
+                continue
+            frontmatter = json.loads(post['frontmatter'] or 'null')
+            post_type = self.post_type(post['path_md'], tags, frontmatter)
+            if post_type != post['type']:
+                self.update_fields(post['id'], {'type': post_type, 'updated': True})
+                if not post['updated']:
+                    self.updated_posts += 1
+        replacements = self.remove_replaced_exports([
+            post for post in previous_posts if reset or post['path_md'] in present_paths
+        ])
+        # Résoudre les liens après l'import pour disposer des URL de toutes les cibles.
+        for post in self.get_posts() if replacements else self.get_posts_updated():
+            content = self.link_manager(post['content'], post['path_md'], replacements)
+            if content != post['content']:
+                self.update_fields(post['id'], {'content': content, 'updated': True})
+                if not post['updated']:
+                    self.updated_posts += 1
         self.sync_config_tags()
         self.conn.execute(
             '''DELETE FROM tags WHERE site = ? AND NOT EXISTS (

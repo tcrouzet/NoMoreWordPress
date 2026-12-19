@@ -68,7 +68,7 @@ def markdown_to_gemini(markdown_text, year, month):
 
 
     # gemini = md2gemini(markdown_text, links="paragraph")
-    gemini = md2gemini(markdown_text, links="copy")
+    gemini = md2gemini(markdown_text, links="copy", frontmatter=True)
 
     gemini = gemini.replace(" [IMG]","")
     gemini = gemini.replace("<SAUT>","\n> ")

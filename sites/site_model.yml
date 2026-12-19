@@ -47,10 +47,10 @@ templates:
       #   bucket_name: "example.org"
       #   distribution_id: "XXXXXXXX"
 
-# Pages non horodatées, publiées selon leur chemin/permalink.
+# Tags classant un Markdown comme page avec URL non datee.
 pages:
   - "page"
-  - "books"
+  - "book"
 
 # Rubriques et URL générées. Le slug est le tag utilisé dans les Markdown.
 tags:
@@ -109,9 +109,12 @@ REPO_OWNER: ""
 GITHUB_TOKEN: ""
 
 # Export PDF indépendant, dimensions et marges en millimètres.
-pdf_exclude: [] # tags exclus du PDF, en plus de private et invisible
 pdf:
-  type: paperback
+  layout: compact # compact ou carnet ; carnet conserve les photos et leurs legendes
+  # from_date: 2015 # annee de debut incluse ; absent : aucune limite de date
+  include: [] # vide : tous les articles admissibles ; sinon au moins un de ces tags
+  exclude: [] # tags exclus du PDF
+  type: paperback # ou hardcover ; mêmes paramètres et mêmes calculs de couverture
   title: "Nom du site" # facultatif : sinon title du site
   author: "Nom de l'auteur" # facultatif : sinon author du site
   # copyright: "(cc) Nom de l'auteur 2027" # sinon © author et année de génération
@@ -123,10 +126,13 @@ pdf:
   inside-margin: 22.3
   max-pages: 828
   limit: false
-  justification: false # true : texte justifié ; false : aligné à gauche ; césure désactivée dans les deux cas
-  # cover: # facultatif : couverture séparée, uniquement pour type: paperback
+  justification: false # true : texte justifié ; false : aligné à gauche
+  hyphenation: false # true : césure française, pour compact comme carnet
+  # cover: # facultatif : couverture séparée, pour paperback et hardcover
   #   spine-per-page: 0.05969 # épaisseur par page du PDF, pas par feuille ; selon le papier
-  #   bleed: 3.175
+  #   spine-extra: 0 # supplément fixe au dos ; mettre 0 sans surépaisseur
+  #   bleed-horizontal: 3.175 # fond perdu à gauche et à droite
+  #   bleed-vertical: 3.175 # fond perdu en haut et en bas
   #   safe-margin: 3.175
   #   margin: 10 # retrait supplémentaire du texte de première ; ajouté à safe-margin ; défaut 0
   #   spine-safe-margin: 1.5875

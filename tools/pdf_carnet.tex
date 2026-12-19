@@ -1,0 +1,551 @@
+\documentclass[twoside]{article}
+\usepackage[paperwidth=$page_width$mm,paperheight=$page_height$mm,inner=$inside-margin$mm,outer=$outside-margin$mm,top=$top-magin$mm,bottom=\dimexpr$bottom-magin$mm+10mm\relax,nohead,footskip=9mm]{geometry}
+\usepackage{fontspec}
+$if(hyphenation)$
+\usepackage{babel}
+\babelprovide[import,main]{french}
+$endif$
+\directlua{
+  luaotfload.add_fallback("carnetfallback", {
+    "[$fontpath$NotoSans-Regular.ttf]:mode=node;",
+    "[$fontpath$NotoSansSymbols2-Regular.ttf]:mode=node;",
+    "[DejaVuSans.ttf]:mode=node;",
+    "[HaranoAjiGothic-Regular.otf]:mode=node;",
+    "[NotoColorEmoji.ttf]:mode=harf;"
+  })
+}
+\setmainfont[
+  RawFeature={fallback=carnetfallback},Ligatures=NoCommon,
+  BoldFont=Lora,BoldFeatures={Weight=700},
+  ItalicFont=Lora-Italic,
+  BoldItalicFont=Lora-Italic,BoldItalicFeatures={Weight=700}
+]{Lora}
+\setsansfont[Path={$fontpath$}]{NotoSans-Regular.ttf}
+\setmonofont[Path={$fontpath$}]{BarlowCondensed-Regular.ttf}
+\usepackage{graphicx,multicol,fancyhdr,needspace,enumitem,fvextra,longtable,booktabs,array,calc,eso-pic,xcolor}
+\directlua{archive_carnet = dofile("$carnet_lua$")}
+\newcount\ArchivePhotoNumber
+\newcount\ArchiveDayNumber
+\newcommand{\ArchiveNextDay}{\global\advance\ArchiveDayNumber by1\relax\global\ArchiveDayAttribute=\ArchiveDayNumber\relax}
+\usepackage[soul]{lua-ul}
+\protected\def\ul{\leavevmode\underLine}
+\usepackage[hidelinks]{hyperref}
+\setlength{\columnsep}{6mm}
+\newdimen\ArchiveGrid
+\ArchiveGrid=13.5bp
+\setlength{\parindent}{5mm}
+\setlength{\parskip}{0pt}
+\setlength{\multicolsep}{0pt}
+\setlength{\maxbalancingoverflow}{0pt}
+\setlist{nosep,leftmargin=*}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\DefineVerbatimEnvironment{verbatim}{Verbatim}{fontsize=\normalsize,breaklines=true,breakanywhere=true,breaksymbolleft={},breaksymbolright={}}
+\renewenvironment{quote}{\par\begingroup\itshape}{\par\endgroup}
+\newcommand{\CaptionFont}{\sffamily\fontsize{7.5bp}{9bp}\selectfont\color[gray]{.45}\centering}
+\fancyhf{}
+\fancyfoot[LE,RO]{\ifnum\value{page}=\getpagerefnumber{archive-end-\the\ArchiveCurrentArticle}\relax\else
+  \sffamily\fontsize{7.5bp}{9bp}\selectfont\color[gray]{.45}\thepage\fi}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\makeatletter
+\newdimen\ArchiveRoundedHeight
+\newdimen\ArchiveHeadingDepth
+\newdimen\ArchiveMonthWidth
+\newsavebox{\ArchiveHeadingBox}
+\newcommand{\ArchiveRoundToGrid}[1]{%
+  \@tempcnta=\dimexpr#1+\ArchiveGrid-1sp\relax
+  \@tempcntb=\ArchiveGrid\divide\@tempcnta by\@tempcntb
+  #1=\@tempcnta\ArchiveGrid
+}
+\ArchiveRoundedHeight=\textheight
+\@tempcnta=\textheight\@tempcntb=\ArchiveGrid\divide\@tempcnta by\@tempcntb
+\textheight=\@tempcnta\ArchiveGrid
+\advance\footskip by\dimexpr\ArchiveRoundedHeight-\textheight\relax
+\newcommand{\ArchiveGridStart}{%
+  \par\ifdim\prevdepth>-1000pt\kern-\prevdepth\fi\nointerlineskip
+}
+\newcommand{\ArchiveRoundBox}[1]{%
+  \ArchiveRoundedHeight=\dimexpr\ht#1+\dp#1+\dp\strutbox\relax\ArchiveRoundToGrid\ArchiveRoundedHeight
+  \setbox#1=\vbox to\ArchiveRoundedHeight{\offinterlineskip\vfil\vskip\dp\strutbox\hbox{\usebox{#1}}\kern0pt}%
+}
+\newcommand{\ArchiveSetHeading}[3]{%
+  {\ArchiveHeadingAttribute=1\relax
+   \global\setbox\ArchiveHeadingBox=\hbox{\vbox{\hsize=\linewidth\parindent=0pt\normalfont\fontsize{#1}{#2}\selectfont #3\par}}%
+   \ArchiveRoundedHeight=\ht\ArchiveHeadingBox\ArchiveRoundToGrid\ArchiveRoundedHeight
+   \ArchiveHeadingDepth=\dp\ArchiveHeadingBox
+   \global\setbox\ArchiveHeadingBox=\hbox{\vbox to\ArchiveRoundedHeight{\vfil\box\ArchiveHeadingBox\kern-\ArchiveHeadingDepth}}}%
+}
+\newcommand{\ArchiveRule}[1]{%
+  \nointerlineskip\hbox to\linewidth{\hfil\vbox to\ArchiveGrid{\vfil\hrule width#1 height .4pt}\hfil}%
+}
+\newcommand{\ArchiveSeparator}{%
+  {\ArchiveHeadingAttribute=1\relax\ArchiveSeparatorAttribute=1\relax\ArchiveGridStart\addpenalty{300}\vskip\ArchiveGrid
+   \hbox to\linewidth{\hfil\vbox{\kern0pt\hrule width.2\linewidth height.4pt}\hfil}%
+   \penalty-300\vskip\dimexpr\ArchiveGrid-.4pt\relax}%
+  \ignorespaces
+}
+\newcommand{\ArchiveAfterHeading}[1]{\par\nobreak\vskip#1\relax\@afterindentfalse\@afterheading\ignorespaces}
+\newcommand{\ArchiveTextHeading}[4]{%
+  \ArchiveSetHeading{#1}{#2}{#3}\ArchiveGridStart\addpenalty{-300}\vskip\ArchiveGrid
+  \box\ArchiveHeadingBox\ArchiveAfterHeading{#4}%
+}
+\renewcommand\normalsize{\@setfontsize\normalsize{11bp}{13.5bp}}
+\widowpenalty=10000
+\renewcommand\section[1]{\ArchiveTextHeading{20bp}{27bp}{#1}{\ArchiveGrid}}
+\renewcommand\subsection[1]{\par\ArchiveNextDay\ArchiveTextHeading{15bp}{27bp}{#1}{\ArchiveGrid}}
+\renewcommand\subsubsection[1]{\ArchiveTextHeading{11bp}{13.5bp}{\bfseries #1}{0pt}}
+\makeatother
+\setcounter{secnumdepth}{0}
+\newwrite\archiveinfo
+\immediate\openout\archiveinfo=\jobname.archive
+\newcounter{archivepages}
+\AddToHook{shipout/after}{\stepcounter{archivepages}}
+\AddToHook{shipout/before}{\directlua{archive_carnet.center_separators(tex.box[\number\ShipoutBox].head)}}
+\newif\ifArchiveColumnsOpen
+\newcommand{\ArchiveColumns}{\ifArchiveColumnsOpen\else\begin{multicols*}{2}\raggedcolumns\global\ArchiveColumnsOpentrue\fi}
+\newcommand{\ArchiveCloseColumns}{\ifArchiveColumnsOpen\end{multicols*}\global\ArchiveColumnsOpenfalse\fi}
+\makeatletter
+\let\ArchiveBalanceColumnsOut\balance@columns@out
+\newcommand{\ArchiveSpanColumns}{%
+  \ifArchiveColumnsOpen
+    \par
+    \let\balance@columns@out\ArchiveBalanceColumnsOut\ArchiveCloseColumns
+  \fi
+}
+\makeatother
+\newbox\ArchiveLeftProbe
+\newbox\ArchiveRightProbe
+\newdimen\ArchiveColumnRoom
+\newbox\ArchiveFinalOriginal
+\newbox\ArchiveFinalPhotoBox
+\newcount\ArchiveFinalPhotoId
+\newcount\ArchiveSecondPhotoId
+\newdimen\ArchiveFinalPhotoHeight
+\newdimen\ArchiveFinalPhotoRoom
+\makeatletter
+\let\ArchiveNativeBalanceColumns\balance@columns
+\def\ArchiveFixedPhotosBox{\ifvoid\ArchiveOpeningSheet\number\partial@page\else\number\ArchiveOpeningSheet\fi}
+\newcommand{\ArchivePrepareFinalPhoto}{%
+  \ArchiveFinalPhotoId=0
+  \ifx\ArchiveQueuedSheets\@empty
+    \ifx\ArchiveFullSheets\@empty
+      \setbox\ArchiveFinalOriginal=\copy\mult@box
+      \ArchiveFinalPhotoId=\directlua{tex.sprint(archive_carnet.take_final_photo(tex.box[\number\mult@box],tex.box[\ArchiveFixedPhotosBox]))}\relax
+      \ifnum\ArchiveFinalPhotoId>0
+        \setbox\mult@box=\vbox{\unvbox\mult@box}%
+      \fi
+    \fi
+  \fi
+}
+\newcommand{\ArchiveRestoreFinalPhoto}{%
+  \setbox\mult@box=\box\ArchiveFinalOriginal
+  \setbox\ArchiveFinalPhotoBox=\box\voidb@x
+  \ArchiveNativeBalanceColumns
+}
+\newcommand{\ArchiveEnlargeFinalPhoto}{%
+  \ifnum\ArchiveFinalPhotoId>0
+    \iftoo@bad
+      \ArchiveRestoreFinalPhoto
+    \else
+      \ArchiveFinalPhotoRoom=\dimexpr\@colroom-\ht\mult@firstbox-\dp\mult@firstbox-\ArchiveGrid\relax
+      \ifdim\ArchiveFinalPhotoRoom>\ArchiveFinalPhotoHeight
+        \setbox\ArchiveFinalPhotoBox=\hbox{\begin{minipage}{\textwidth}%
+          \ArchivePhotoPagefalse
+          \ArchiveFitMontage[\ArchiveFinalPhotoRoom]{\csname ArchivePhotoContent@\the\ArchiveFinalPhotoId\endcsname
+            \ifnum\ArchiveSecondPhotoId>0 \par\vspace{2mm}\csname ArchivePhotoContent@\the\ArchiveSecondPhotoId\endcsname\fi}%
+        \end{minipage}}%
+        \ifdim\dimexpr\ht\ArchiveFinalPhotoBox+\dp\ArchiveFinalPhotoBox\relax>\ArchiveFinalPhotoHeight\else
+          \ArchiveRestoreFinalPhoto
+        \fi
+      \else
+        \ArchiveRestoreFinalPhoto
+      \fi
+    \fi
+    \ArchiveFinalPhotoId=0
+  \fi
+}
+\newcommand{\ArchivePackColumns}[2]{%
+  \begingroup\vbadness=10000\relax
+  \ArchiveColumnRoom=#2\relax
+  \ifdim\ArchiveColumnRoom>\@colroom\ArchiveColumnRoom=\@colroom\fi
+  \setbox\ArchiveRightProbe=\copy#1%
+  \setbox\ArchiveLeftProbe=\vsplit\ArchiveRightProbe to\ArchiveColumnRoom
+  \directlua{archive_carnet.pack(tex.box[\number#1],tex.box[\number\ArchiveLeftProbe],tex.box[\number\ArchiveRightProbe],\number\ArchiveColumnRoom,tex.box[\ArchiveFixedPhotosBox])}%
+  \endgroup
+}
+\AddToHook{cmd/multi@column@out/before}{\ifnum\outputpenalty>-10000\relax\ArchivePlaceSheets\@cclv\ArchivePackColumns\@cclv\@colroom\fi}
+\AddToHook{cmd/balance@columns/before}{\ArchivePlaceSheets\mult@box\ArchivePackColumns\mult@box{\dimexpr(\ht\mult@box+\dp\mult@box)/2\relax}\ArchivePrepareFinalPhoto}
+\AddToHook{cmd/balance@columns/after}{\ArchiveEnlargeFinalPhoto\iftoo@bad\else
+  \immediate\write\@auxout{\string\newlabel{archive-room-\the\ArchiveCurrentArticle}{{\number\dimexpr\@colroom-\ht\mult@firstbox-\dp\mult@firstbox-3\ArchiveGrid\relax}{\thepage}{}{}{}}}%
+  \directlua{archive_carnet.align_last_photo(tex.box[\number\mult@firstbox]);archive_carnet.align_last_photo(tex.box[\number\mult@rightbox])}%
+\fi}
+\AddToHook{cmd/page@sofar/after}{\ifvoid\ArchiveFinalPhotoBox\else
+  \vskip\dimexpr\ArchiveGrid+\dimen\tw@\relax\nointerlineskip\box\ArchiveFinalPhotoBox
+\fi}
+\AddToHook{cmd/page@sofar/before}{\directlua{
+  archive_carnet.check_column_tail(tex.box[\number\mult@firstbox],\number\ArchiveCurrentArticle,\number\c@page,"gauche",\number\ArchiveGrid)
+  archive_carnet.check_column_tail(tex.box[\number\mult@rightbox],\number\ArchiveCurrentArticle,\number\c@page,"droite",\number\ArchiveGrid)
+}}
+\makeatother
+\newsavebox{\ArchivePhotoBox}
+\newsavebox{\ArchivePendingPhotos}
+\newsavebox{\ArchiveLayoutBox}
+\newdimen\ArchiveLayoutRoom
+\newdimen\ArchiveRequiredSpace
+\newif\ifArchivePhotoPage
+\newif\ifArchiveLinearFits
+\newbox\ArchiveLinearBox
+\newbox\ArchiveLinearLeft
+\newdimen\ArchiveLinearRoom
+\newdimen\ArchiveLinearTotal
+\makeatletter
+\newcommand{\ArchiveEnsurePhotoRoom}[1]{%
+  \par\penalty0\relax
+  \ifnum\numexpr\directlua{tex.sprint(archive_carnet.page_photos(tex.box[\ArchiveFixedPhotosBox]))}+#1\relax>9
+    \ArchiveCloseColumns\clearpage
+  \fi
+}
+\newcommand{\ArchiveMeasureSequence}[1]{%
+  \par\penalty0\relax
+  \global\ArchiveLinearFitstrue
+  \begingroup
+    % Mesurer le flux normal sans fermer les colonnes ni expedier de page.
+    \let\ArchiveEnsureColumnRoom\relax
+    \let\ArchiveEnsurePhotoRoom\@gobble
+    \setbox\ArchiveLinearBox=\vbox{\hsize=\dimexpr(\textwidth-\columnsep)/2\relax\linewidth=\hsize #1\par}%
+    \ArchiveLinearTotal=\dimexpr\ht\ArchiveLinearBox+\dp\ArchiveLinearBox\relax
+    \ArchiveLinearRoom=\dimexpr\@colroom-\pagetotal\relax
+    \ifdim\ArchiveLinearRoom<0pt
+      \advance\ArchiveLinearRoom by\@colroom
+      \ifdim\ArchiveLinearTotal>\ArchiveLinearRoom\global\ArchiveLinearFitsfalse\fi
+    \else
+      \setbox\ArchiveLinearLeft=\vsplit\ArchiveLinearBox to\ArchiveLinearRoom
+      \setbox\ArchiveLinearLeft=\vbox{\unvbox\ArchiveLinearLeft}%
+      \ifdim\dimexpr\ht\ArchiveLinearLeft+\dp\ArchiveLinearLeft\relax>\ArchiveLinearRoom
+        \ifdim\ArchiveLinearTotal>\@colroom\global\ArchiveLinearFitsfalse\fi
+      \else
+        \ifdim\dimexpr\ht\ArchiveLinearBox+\dp\ArchiveLinearBox\relax>\@colroom\global\ArchiveLinearFitsfalse\fi
+      \fi
+    \fi
+  \endgroup
+}
+\newcommand{\ArchivePhotoLayout}[2]{%
+  \ifArchiveLinearFits\ArchiveColumns#2\else\ArchivePhotoSheet{#1}\fi
+}
+\newcount\ArchiveMonthPage
+\newcount\ArchiveCurrentArticle
+\newcommand{\ArchiveQueuedSheets}{}
+\newcommand{\ArchiveFullSheets}{}
+\newcommand{\ArchivePhotoSheet}[1]{\par\ArchiveFlushColumnPhoto\g@addto@macro\ArchiveQueuedSheets{\ArchiveSheetAction{#1}}}
+\newcommand{\ArchiveSheetFromPage}[2]{\g@addto@macro\ArchiveQueuedSheets{\ArchiveWaitForPage{#1}{#2}}}
+\newcommand{\ArchiveWaitForPage}[2]{%
+  \ifx\ArchiveSheetAction\ArchiveQueueFullSheet\ArchiveSheetAction{#2}%
+  \else\ifnum\c@page<\numexpr\ArchiveMonthPage+#1\relax
+    \ArchiveSheetFromPage{#1}{#2}%
+  \else\ArchiveSheetAction{#2}\fi\fi}
+\newcommand{\ArchiveQueueFullSheet}[1]{\g@addto@macro\ArchiveFullSheets{\ArchiveShipSheet{#1}}}
+\newcommand{\ArchiveProcessSheets}[1]{%
+  \ifx\ArchiveQueuedSheets\@empty\else
+    \begingroup
+      \let\ArchiveSheetAction#1%
+      \let\ArchiveSheetsToPlace\ArchiveQueuedSheets
+      \global\let\ArchiveQueuedSheets\@empty
+      \ArchiveSheetsToPlace
+    \endgroup
+  \fi
+}
+\newcommand{\ArchivePlaceSheets}[1]{%
+  \begingroup\let\ArchiveTextBox#1\ArchiveProcessSheets\ArchiveTrySheet\endgroup
+}
+\newif\ifArchiveSheetFits
+\newcount\ArchiveVisiblePhotos
+\newbox\ArchiveSheetOriginal
+\newbox\ArchiveOpeningSheet
+\AddToHook{cmd/page@sofar/after}{\ifvoid\ArchiveOpeningSheet\else
+  \unvbox\ArchiveOpeningSheet\global\setbox\ArchiveOpeningSheet=\box\voidb@x
+\fi}
+\newcommand{\ArchiveDeferPhoto}[1]{\ArchivePhotoSheet{\ArchiveFitMontage{\csname ArchivePhotoContent@#1\endcsname}}}
+\newcommand{\ArchiveCheckSheetRoom}{%
+  \ArchiveSheetFitstrue
+  \ArchiveVisiblePhotos=0
+  \ArchiveColumnRoom=\dimexpr\@colroom-\ArchiveRequiredSpace\relax
+  \splittopskip=\topskip\splitmaxdepth=\@maxdepth
+  \setbox\ArchiveRightProbe=\copy\ArchiveTextBox
+  \@tempcnta=0
+  \@whilenum\@tempcnta<2\do{%
+    \setbox\ArchiveLeftProbe=\vsplit\ArchiveRightProbe to\ArchiveColumnRoom
+    \setbox\ArchiveLeftProbe=\vbox to\ArchiveColumnRoom{\unvbox\ArchiveLeftProbe}%
+    \ifnum\badness>10000\relax\ArchiveSheetFitsfalse\fi
+    \advance\ArchiveVisiblePhotos by\directlua{tex.sprint(archive_carnet.photo_count(tex.box[\number\ArchiveLeftProbe].head))}\relax
+    \advance\@tempcnta by1
+  }%
+  \ifnum\numexpr\ArchiveVisiblePhotos+\directlua{tex.sprint(archive_carnet.photo_count(tex.box[\number\ArchiveLayoutBox].head)
+    +archive_carnet.photo_count((tex.box[\ArchiveFixedPhotosBox] or {}).head))}\relax>9
+    \ArchiveSheetFitsfalse
+  \fi
+}
+\newcommand{\ArchiveTrySheet}[1]{%
+  \ifx\ArchiveQueuedSheets\@empty
+  \begingroup
+    \let\ArchiveDeferredPhotos\@empty
+    \ArchivePhotoPagefalse
+    \setbox\ArchiveLayoutBox=\hbox{\begin{minipage}[b]{\textwidth}#1\end{minipage}}%
+    \ArchiveRoundBox\ArchiveLayoutBox
+    \ArchiveRequiredSpace=\dimexpr\ht\ArchiveLayoutBox+\dp\ArchiveLayoutBox+\ArchiveGrid\relax
+    \ifdim\dimexpr\ArchiveRequiredSpace+8\ArchiveGrid\relax>\textheight
+      \ArchiveQueueFullSheet{#1}%
+    \else
+      \ifdim\dimexpr\ArchiveRequiredSpace+8\ArchiveGrid\relax>\@colroom
+        \g@addto@macro\ArchiveQueuedSheets{\ArchiveSheetAction{#1}}%
+      \else
+        \ArchiveCheckSheetRoom
+        \ifArchiveSheetFits\else
+          \ifnum\ArchiveVisiblePhotos>0
+            \setbox\ArchiveSheetOriginal=\copy\ArchiveTextBox
+            \directlua{archive_carnet.defer_photos(tex.box[\number\ArchiveTextBox])}%
+            \global\setbox\ArchiveTextBox=\vbox{\unvbox\ArchiveTextBox}%
+            \ArchiveCheckSheetRoom
+            \ifArchiveSheetFits\else
+              \global\setbox\ArchiveTextBox=\box\ArchiveSheetOriginal
+              \let\ArchiveDeferredPhotos\@empty
+            \fi
+          \fi
+        \fi
+        \ifArchiveSheetFits
+          \ifnum\directlua{tex.sprint(archive_carnet.photo_count(tex.box[\number\ArchiveLayoutBox].head)
+            + \number\ArchiveVisiblePhotos
+            + archive_carnet.photo_count((tex.box[\ArchiveFixedPhotosBox] or {}).head))}>9
+            \g@addto@macro\ArchiveQueuedSheets{\ArchiveSheetAction{#1}}%
+          \else
+            \global\advance\@colroom-\ArchiveRequiredSpace
+            \ifnum\c@page=\ArchiveMonthPage
+              \global\setbox\ArchiveOpeningSheet=\vbox{\unvbox\ArchiveOpeningSheet\vskip\ArchiveGrid\nointerlineskip\box\ArchiveLayoutBox}%
+            \else
+              \global\setbox\partial@page=\vbox{\unvbox\partial@page\nointerlineskip\box\ArchiveLayoutBox\vskip\ArchiveGrid}%
+            \fi
+            \ArchiveDeferredPhotos
+          \fi
+        \else
+          \g@addto@macro\ArchiveQueuedSheets{\ArchiveSheetAction{#1}}%
+        \fi
+      \fi
+    \fi
+  \endgroup
+  \else
+    \g@addto@macro\ArchiveQueuedSheets{\ArchiveSheetAction{#1}}%
+  \fi
+}
+\newcommand{\ArchiveShipSheet}[1]{%
+  \begingroup
+    \ArchivePhotoPagetrue\ArchiveLayoutRoom=\textheight
+    \setbox\@outputbox=\vbox to\textheight{\hsize=\textwidth\linewidth=\textwidth #1\par\vfil}%
+    \immediate\write\@auxout{\string\newlabel{archive-sheet-\thepage}{{}{\thepage}{}{}{}}}%
+    \@outputpage
+  \endgroup
+}
+\newcommand{\ArchiveFlushSheets}{%
+  \ifx\ArchiveFullSheets\@empty\else
+    \begingroup
+      \let\ArchiveSheetsToShip\ArchiveFullSheets
+      \global\let\ArchiveFullSheets\@empty
+      \ArchiveSheetsToShip
+    \endgroup
+  \fi
+}
+\AddToHook{build/page/before}{\ifnum\c@page>\ArchiveMonthPage\ArchiveFlushSheets\fi}
+\AddToHook{build/page/after}{\ArchiveFlushSheets}
+\newcommand{\ArchiveRemainingSheets}{\ArchiveProcessSheets\ArchiveQueueFullSheet}
+\makeatother
+\newcommand{\ArchivePreparePhotos}[1]{%
+  \sbox{\ArchivePhotoBox}{\begin{minipage}[b]{\linewidth}\centering\setlength{\parskip}{0pt}#1\end{minipage}}%
+  % Inclure la legende dans la hauteur, sans profondeur tronquee par multicol.
+  \sbox{\ArchivePhotoBox}{\raisebox{\depth}{\usebox{\ArchivePhotoBox}}}%
+}
+\newcommand{\ArchiveFitPhotoBox}[1]{%
+  \ifdim\dimexpr\ht\ArchivePhotoBox+\dp\ArchivePhotoBox\relax>#1\textheight
+    \sbox{\ArchivePhotoBox}{\makebox[\linewidth][c]{\resizebox*{!}{#1\textheight}{\usebox{\ArchivePhotoBox}}}}%
+  \fi\ArchiveRoundBox\ArchivePhotoBox
+}
+\newdimen\ArchiveMontageFull
+\newdimen\ArchiveMontageFixed
+\newdimen\ArchiveMontageLimit
+\newbox\ArchiveRowTrial
+\newdimen\ArchiveDiagonalRise
+\newcommand{\ArchiveDiagonalPair}[2]{%
+  \noindent\hbox to\linewidth{\raisebox{\ArchiveDiagonalRise}{\raisebox{\depth}{#1}}\hss\raisebox{\depth}{#2}}}
+\newcommand{\ArchivePageRows}[2]{%
+  \ifArchivePhotoPage
+    \setbox\ArchiveRowTrial=\vbox{#1\par}%
+    \ifdim\dimexpr\ht\ArchiveRowTrial+\dp\ArchiveRowTrial+3mm\relax<\ArchiveLayoutRoom
+      #2%
+    \else\unvbox\ArchiveRowTrial\fi
+  \else #1\fi}
+\makeatletter
+\newcommand{\ArchiveDiagonalMontage}[1]{%
+  \par\addvspace{3mm}%
+  {\def\ArchiveImageScale{1}\ArchiveDiagonalRise=0pt
+   \ArchivePreparePhotos{#1}%
+   \ArchiveDiagonalRise=\dimexpr\textheight-3mm-\ht\ArchivePhotoBox\relax
+   \ifdim\ArchiveDiagonalRise>0pt
+     \ArchivePreparePhotos{#1}%
+     \ifArchivePhotoPage
+       \immediate\write\@auxout{\string\newlabel{archive-filled-sheet-\thepage}{{}{\thepage}{}{}{}}}%
+     \fi
+     \noindent\usebox{\ArchivePhotoBox}\par
+   \else\ArchiveDiagonalRise=0pt\ArchivePhotoPagefalse\ArchiveFitMontage[\textheight]{#1}\fi}}
+\NewDocumentCommand{\ArchiveMontageImage}{O{\ArchiveImageScale} m m O{}}{%
+  \ifdim#1pt>0pt
+    {\sbox\z@{\includegraphics[width=#1\linewidth,#4]{#3}}%
+     \edef\@currentlabel{\number\ht\z@}\usebox\z@\label{archive-photo-#2}}%
+  \else\mbox{}\fi
+}
+\newcommand{\ArchiveFitMontage}[2][.8\textheight]{%
+  \par\addvspace{3mm}%
+  {\def\ArchiveImageScale{1}\def\ArchiveSingleScale{1}\ArchivePreparePhotos{#2}%
+   \ArchiveMontageLimit=\dimexpr#1-3mm\relax
+   \ifArchivePhotoPage\ArchiveMontageLimit=\dimexpr\ArchiveLayoutRoom-3mm\relax\fi
+   \ArchiveMontageFull=\dimexpr\ht\ArchivePhotoBox+\dp\ArchivePhotoBox\relax
+   \ifdim\ArchiveMontageFull>\ArchiveMontageLimit
+     \ifArchivePhotoPage
+       \immediate\write\@auxout{\string\newlabel{archive-filled-sheet-\thepage}{{}{\thepage}{}{}{}}}%
+     \fi
+     % Garder les rangees a leur largeur maximale et ajuster les images isolees.
+     \def\ArchiveSingleScale{0}\ArchivePreparePhotos{#2}%
+     \ArchiveMontageFixed=\dimexpr\ht\ArchivePhotoBox+\dp\ArchivePhotoBox\relax
+     \ifdim\ArchiveMontageFixed<\ArchiveMontageLimit
+       \Gscale@div\ArchiveSingleScale{\dimexpr\ArchiveMontageLimit-\ArchiveMontageFixed\relax}{\dimexpr\ArchiveMontageFull-\ArchiveMontageFixed\relax}%
+       \ArchivePreparePhotos{#2}%
+     \else
+       \def\ArchiveImageScale{0}\ArchivePreparePhotos{#2}%
+       \ArchiveMontageFixed=\dimexpr\ht\ArchivePhotoBox+\dp\ArchivePhotoBox\relax
+       \ifdim\ArchiveMontageFixed<\ArchiveMontageLimit
+         \Gscale@div\ArchiveImageScale{\dimexpr\ArchiveMontageLimit-\ArchiveMontageFixed\relax}{\dimexpr\ArchiveMontageFull-\ArchiveMontageFixed\relax}%
+         \let\ArchiveSingleScale\ArchiveImageScale\ArchivePreparePhotos{#2}%
+       \else
+         \PackageError{carnet}{Legendes trop hautes pour le montage}{Le texte des legendes depasse la hauteur disponible.}%
+       \fi
+     \fi
+   \fi
+   \noindent\usebox{\ArchivePhotoBox}\par}%
+}
+\newcommand{\ArchiveEnsureColumnRoom}{%
+  \ArchiveRequiredSpace=\dimexpr\ht\ArchivePhotoBox+\dp\ArchivePhotoBox\relax
+  \ifdim\ArchiveRequiredSpace>\@colroom
+    \global\setbox\ArchivePendingPhotos=\copy\ArchivePhotoBox
+    \ArchiveCloseColumns\clearpage\ArchiveColumns
+    \setbox\ArchivePhotoBox=\box\ArchivePendingPhotos
+  \fi
+}
+\newbox\ArchiveLatePhoto
+\newcommand{\ArchiveMeasureColumnTail}{%
+  \ArchiveLayoutRoom=\dimexpr\@colroom-\pagetotal\relax
+  \ifdim\ArchiveLayoutRoom<0pt\advance\ArchiveLayoutRoom by\@colroom\fi}
+\newcommand{\ArchivePlaceColumnPhoto}{%
+  \ArchiveGridStart
+  {\ArchivePhotoAttribute=\ArchivePhotoNumber\relax\noindent\usebox{\ArchivePhotoBox}\par}}
+\newcommand{\ArchiveFlushColumnPhoto}{%
+  \ifinner\else\ifvoid\ArchiveLatePhoto\else
+    \setbox\ArchivePhotoBox=\copy\ArchiveLatePhoto
+    \global\setbox\ArchiveLatePhoto=\box\voidb@x
+    \ArchiveEnsureColumnRoom\ArchivePlaceColumnPhoto
+  \fi\fi}
+\newcommand{\ArchiveAfterText}{%
+  \par\ifvoid\ArchiveLatePhoto\else
+    \ArchiveMeasureColumnTail
+    \ifdim\ArchiveLayoutRoom>\dimexpr\ht\ArchiveLatePhoto+\ArchiveGrid\relax
+      \ArchiveFlushColumnPhoto
+    \fi
+  \fi}
+\newcommand{\ArchiveColumnPhotos}[2][.8]{%
+  \par\ArchiveFlushColumnPhoto\ArchiveEnsurePhotoRoom{1}\ArchiveColumns
+  \ArchivePreparePhotos{\def\ArchiveImageScale{1}#2}\ArchiveFitPhotoBox{#1}\ArchiveEnsureColumnRoom
+  \global\advance\ArchivePhotoNumber by1\relax
+  \expandafter\gdef\csname ArchivePhotoContent@\the\ArchivePhotoNumber\endcsname{#2}%
+  \ifinner\ArchivePlaceColumnPhoto\else
+    \ArchiveMeasureColumnTail
+    \ifdim\ArchiveLayoutRoom<\dimexpr\ht\ArchivePhotoBox+\ArchiveGrid\relax
+      \global\setbox\ArchiveLatePhoto=\copy\ArchivePhotoBox
+    \else\ArchivePlaceColumnPhoto\fi
+  \fi
+}
+\newcommand{\ArchiveFinishMonth}{%
+  \ArchiveCloseColumns\clearpage\ArchiveFlushSheets
+  \ifnum\ArchiveCurrentArticle>0
+    \immediate\write\archiveinfo{\the\ArchiveCurrentArticle,end,\thearchivepages}%
+    \immediate\write\@auxout{\string\newlabel{archive-end-\the\ArchiveCurrentArticle}{{}{\thearchivepages}{}{}{}}}%
+    \global\ArchiveCurrentArticle=0
+  \fi
+}
+\makeatother
+\newcommand{\ArchiveRecto}{\ArchiveFinishMonth\ifodd\value{page}\else\thispagestyle{empty}\null\clearpage\fi}
+\newcommand{\ArchiveYear}[1]{%
+  \ArchiveRecto
+  \thispagestyle{empty}%
+  \sbox{\ArchiveHeadingBox}{{\normalfont\fontsize{48bp}{54bp}\selectfont #1}}%
+  \ArchiveGridStart\vbox to\dimexpr\paperheight/3-$top-magin$mm-\ht\ArchiveHeadingBox/2\relax{\vfil}\nointerlineskip
+  \hbox to\textwidth{\hfil\usebox{\ArchiveHeadingBox}\hfil}%
+  \ArchiveRecto
+}
+\newcommand{\ArchiveArticle}[2]{%
+  \ArchiveFinishMonth\ArchiveNextDay
+  \global\ArchiveMonthPage=\value{page}\relax
+  \global\ArchiveCurrentArticle=#1\relax
+  \write\archiveinfo{#1,start,\thepage}%
+  \settowidth{\ArchiveMonthWidth}{{\normalfont\fontsize{24bp}{27bp}\selectfont #2}}%
+  \ArchiveSetHeading{24bp}{27bp}{\centering #2}\Needspace{\dimexpr\ht\ArchiveHeadingBox+9\ArchiveGrid\relax}%
+  \ArchiveGridStart\nointerlineskip\box\ArchiveHeadingBox
+  \nobreak\ArchiveRule{\ArchiveMonthWidth}\nobreak\vskip3\ArchiveGrid
+  \ArchiveColumns\ArchiveAfterHeading{0pt}%
+}
+\newcommand{\ArchiveEnd}{\par\ArchiveFlushColumnPhoto\ArchiveSpanColumns\ArchiveRemainingSheets}
+\AtEndDocument{\clearpage\immediate\write\archiveinfo{pages,\thearchivepages}\immediate\closeout\archiveinfo}
+\pagestyle{empty}
+\begin{document}
+\AddToShipoutPictureFG*{\AtTextUpperLeft{\raisebox{-\height}{%
+  \begin{minipage}[t][\textheight][s]{\textwidth}
+    \centering
+    \vspace*{\stretch{1}}
+    {\fontsize{32}{36}\selectfont\textbf{$front_title$}\par}
+    \vspace{8mm}
+    {\fontsize{20}{24}\selectfont $front_start$\textendash{}$front_end$\par}
+    \vspace{16mm}
+    {\fontsize{18}{22}\selectfont $front_author$\par}
+    \vspace{\stretch{2}}
+    {\fontsize{10}{12}\selectfont $front_copyright$\par}
+  \end{minipage}%
+}}}
+\null\clearpage
+\null\clearpage
+\pagestyle{fancy}
+\normalsize\raggedbottom
+\let\ArchiveLineBreak\\
+$if(justification)$
+\sloppy
+$else$
+\raggedright
+\let\\\ArchiveLineBreak
+$endif$
+$if(hyphenation)$
+$if(justification)$$else$
+\rightskip=0pt plus 2em
+$endif$
+\hyphenpenalty=50\exhyphenpenalty=50
+$else$
+\hyphenpenalty=10000\exhyphenpenalty=10000
+$endif$
+\setlength{\parindent}{5mm}
+\setlength{\topskip}{\ArchiveGrid}
+$body$
+\ArchiveFinishMonth
+\pagestyle{empty}
+\ifodd\value{page}\null\clearpage\fi
+\AddToShipoutPictureFG*{\AtPageLowerLeft{\put(.5\paperwidth,$bottom-magin$mm){\makebox(0,0)[b]{%
+  \begin{minipage}{\textwidth}
+    \centering
+    \textbf{Achevé d’imprimer}\par
+    Le $export_date$.\par
+    $sign_count$ millions de signes.\par
+  \end{minipage}%
+}}}}
+\null\clearpage
+\end{document}

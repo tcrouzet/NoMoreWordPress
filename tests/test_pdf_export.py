@@ -13,16 +13,38 @@ import tools
 TOOLS_DIR = str(Path(__file__).resolve().parents[1] / 'tools')
 sys.path.insert(0, TOOLS_DIR)
 try:
-    import pdf_export
+    import export_pdf as pdf_export
 finally:
     sys.path.remove(TOOLS_DIR)
 
 
 class PdfExportTests(unittest.TestCase):
+    def test_first_volume_command_stops_and_reuses_existing_boundary(self):
+        posts = [self.post(i) for i in (1, 2, 3)]
+        config = {'title': 'Test', 'author': 'Auteur', 'pdf_color': self.cover_config(limit=True)}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / '_output'
+            output.mkdir()
+            second = output / 'tcrouzet-pdf_color-volume-2.pdf'
+            second.write_bytes(b'volume intact')
+            for expected in (posts, posts[:2]):
+                with patch.object(pdf_export, 'ROOT', root), patch.object(pdf_export.os, 'chdir'), \
+                     patch.object(pdf_export, 'tools', **{'site_yml.return_value': config}), \
+                     patch.object(pdf_export, 'load_posts', return_value=posts), \
+                     patch.object(pdf_export, 'export_pdf', return_value=(80, {i: {'start': i, 'end': i} for i in (1, 2)})) as render, \
+                     patch.object(pdf_export, 'export_cover') as cover:
+                    pdf_export.main(['pdf_color', '1'])
+                    render.assert_called_once()
+                    self.assertEqual(render.call_args.args[:2], (expected, output / 'tcrouzet-pdf_color-volume-1.pdf'))
+                    cover.assert_called_once()
+                    self.assertEqual(second.read_bytes(), b'volume intact')
+
     def cover_config(self, **overrides):
         return {'type': 'paperback', 'page_width': 210, 'page_height': 297,
                 'title': 'Le blog & ses récits_100%', 'author': 'Thierry Crouzet',
-                'cover': {'spine-per-page': 0.05969, 'bleed': 3.175,
+                'cover': {'spine-per-page': 0.05969, 'spine-extra': 0,
+                          'bleed-horizontal': 3.175, 'bleed-vertical': 3.175,
                           'safe-margin': 3.175, 'spine-safe-margin': 1.5875}, **overrides}
 
     def post(self, identifier=1, content='<p>Un texte avec des accents et des apostrophes.</p>'):
@@ -35,7 +57,7 @@ class PdfExportTests(unittest.TestCase):
             'content': content,
         }
 
-    def test_reuses_public_blog_selection_and_preserves_stored_urls(self):
+    def test_pdf_selection_uses_only_profile_tags_and_preserves_stored_urls(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / 'posts.db'
             with sqlite3.connect(database) as conn:
@@ -56,19 +78,42 @@ class PdfExportTests(unittest.TestCase):
                     ))
             before = database.read_bytes()
             posts = pdf_export.load_posts({'site': 'test', 'canonical_domain': 'https://example.test/'}, database)
-            self.assertEqual([post['id'] for post in posts], [1, 2])
+            self.assertEqual([post['id'] for post in posts], [1, 2, 3, 4])
             self.assertEqual(posts[0]['canonical'], 'https://example.test/URL-Existante/')
             posts = pdf_export.load_posts({'site': 'test', 'canonical_domain': 'https://example.test/',
-                                           'pdf_exclude': ['digest']}, database)
-            self.assertEqual([post['id'] for post in posts], [1])
+                                           'pdf': {'exclude': ['digest']}}, database)
+            self.assertEqual([post['id'] for post in posts], [1, 3, 4])
+            posts = pdf_export.load_posts({'site': 'test', 'canonical_domain': 'https://example.test/',
+                                           'pdf': {'exclude': []}}, database)
+            self.assertEqual([post['id'] for post in posts], [1, 2, 3, 4])
+            for profile, expected in (
+                ({'include': []}, [1, 2, 3, 4]),
+                ({'include': ['digest']}, [2]),
+                ({'include': ['digest', 'inconnu']}, [2]),
+                ({'include': ['inconnu']}, []),
+                ({'include': ['private', 'invisible', 'digest']}, [2, 3, 4]),
+                ({'include': ['private']}, [3]),
+                ({'include': ['private'], 'exclude': ['private']}, []),
+                ({'exclude': ['private', 'invisible']}, [1, 2]),
+                ({'include': ['digest'], 'exclude': ['digest']}, []),
+            ):
+                with self.subTest(profile=profile):
+                    posts = pdf_export.load_posts({'site': 'test', 'canonical_domain': 'https://example.test/',
+                                                   'pdf': profile}, database)
+                    self.assertEqual([post['id'] for post in posts], expected)
             self.assertEqual(database.read_bytes(), before)
 
-    def test_pdf_exclude_requires_a_list_of_tags(self):
-        for invalid in ('digest', {'digest': True}, [None], False):
-            with self.subTest(value=invalid), tempfile.TemporaryDirectory() as directory:
-                with self.assertRaisesRegex(ValueError, 'pdf_exclude'):
-                    pdf_export.load_posts({'site': 'test', 'canonical_domain': 'https://example.test/',
-                                           'pdf_exclude': invalid}, Path(directory) / 'absent.db')
+    def test_pdf_filters_require_lists_of_tags(self):
+        for field in ('include', 'exclude'):
+            for invalid in ('digest', {'digest': True}, [None], False, None):
+                with self.subTest(field=field, value=invalid), tempfile.TemporaryDirectory() as directory:
+                    with self.assertRaisesRegex(ValueError, rf'pdf\.{field}'):
+                        pdf_export.load_posts({'site': 'test', 'canonical_domain': 'https://example.test/',
+                                               'pdf': {field: invalid}}, Path(directory) / 'absent.db')
+        for invalid in ([], 'digest', True):
+            with self.subTest(profile=invalid), tempfile.TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(ValueError, 'pdf doit être une section YAML'):
+                    pdf_export.load_posts({'site': 'test', 'pdf': invalid}, Path(directory) / 'absent.db')
 
     def test_removes_media_and_keeps_captions_links_and_preformatted_text(self):
         post = self.post(content='<h2>Sous-titre</h2><p>Un <em>mot</em> et <a href="https://example.test/">un lien</a>.</p><figure><img src="image.png"><figcaption>Légende</figcaption></figure><pre>a  b\nc</pre><iframe src="https://example.test/"></iframe>')
@@ -149,17 +194,48 @@ class PdfExportTests(unittest.TestCase):
         self.assertAlmostEqual(geometry['spine'], 5.969)
         self.assertAlmostEqual(geometry['band_left'], 203.175)
         self.assertAlmostEqual(geometry['band_width'], 25.969)
+        self.assertAlmostEqual(geometry['band_left'] + geometry['band_width'] / 2,
+                               geometry['spine_center'])
         self.assertAlmostEqual(geometry['front_x'], 232.319)
         self.assertAlmostEqual(geometry['front_width'], 193.65)
         self.assertAlmostEqual(geometry['spine_text_width'], 2.2352)
         self.assertAlmostEqual(geometry['spine_text_length'], 232.52)
+
+    def test_cover_geometry_uses_the_same_formula_for_both_bindings(self):
+        for binding in ('paperback', 'hardcover'):
+            config = self.cover_config(type=binding, page_width=209.55, page_height=279.4)
+            config['cover'].update({'spine-per-page': .0635, 'spine-extra': 4.8,
+                                    'bleed-horizontal': 20, 'bleed-vertical': 18,
+                                    'spine-overlay': 10, 'margin': 10})
+            with self.subTest(binding=binding):
+                geometry = pdf_export.cover_geometry(550, config)
+                self.assertAlmostEqual(geometry['spine'], 39.725)
+                self.assertAlmostEqual(geometry['width'], 498.825)
+                self.assertAlmostEqual(geometry['height'], 315.4)
+                self.assertAlmostEqual(geometry['spine_left'], 229.55)
+                self.assertAlmostEqual(geometry['spine_center'], 249.4125)
+                self.assertAlmostEqual(geometry['front_x'], 292.45)
+                self.assertAlmostEqual(geometry['front_y'], 31.175)
+                self.assertAlmostEqual(geometry['front_center'] - (20 + 209.55 + 39.725), 109.775)
+                self.assertAlmostEqual(geometry['front_dates_y'],
+                                       (geometry['front_title_y'] + geometry['front_author_y']) / 2)
+                for axis, delta in (('horizontal', 5), ('vertical', 7)):
+                    shifted_config = {**config, 'cover': {**config['cover']}}
+                    shifted_config['cover'][f'bleed-{axis}'] += delta
+                    shifted = pdf_export.cover_geometry(550, shifted_config)
+                    self.assertAlmostEqual(shifted['width'] - geometry['width'], 2 * delta if axis == 'horizontal' else 0)
+                    self.assertAlmostEqual(shifted['height'] - geometry['height'], 2 * delta if axis == 'vertical' else 0)
+                    self.assertAlmostEqual(shifted['front_center'] - geometry['front_center'], delta if axis == 'horizontal' else 0)
+                    self.assertAlmostEqual(shifted['front_title_y'] - geometry['front_title_y'], delta if axis == 'vertical' else 0)
 
     def test_cover_rejects_bad_colors_and_excessive_overlay(self):
         for key, value in (('color', 'red'), ('color', 0), ('color', 'FFFFFF}'),
                            ('spine-color', '#000000'), ('spine-overlay', -1),
                            ('spine-overlay', float('nan')), ('spine-overlay', True),
                            ('spine-overlay', 204), ('margin', -1), ('margin', True),
-                           ('margin', float('nan')), ('margin', 105)):
+                           ('margin', float('nan')), ('margin', 105), ('spine-extra', -1),
+                           ('spine-extra', True), ('bleed-horizontal', -1),
+                           ('bleed-vertical', float('nan'))):
             config = self.cover_config()
             config['cover'][key] = value
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
@@ -183,7 +259,7 @@ class PdfExportTests(unittest.TestCase):
                                (geometry['front_title_y'] + geometry['front_author_y']) / 2)
         self.assertEqual(geometry['spine_text_width'], before['spine_text_width'])
         self.assertEqual(geometry['spine_text_length'], before['spine_text_length'])
-        config['cover']['bleed'] = 12
+        config['cover'].update({'bleed-horizontal': 12, 'bleed-vertical': 12})
         shifted = pdf_export.cover_geometry(100, config)
         self.assertAlmostEqual(shifted['front_center'] - 12, geometry['front_center'] - 3.175)
 
@@ -200,10 +276,10 @@ class PdfExportTests(unittest.TestCase):
                 pdf_export.export_covers(destination, self.cover_config())
 
     def test_cover_settings_reject_unsupported_binding_and_invalid_dimensions(self):
-        for invalid in (self.cover_config(type='hardcover'), self.cover_config(cover=[]),
+        for invalid in (self.cover_config(type='spiral'), self.cover_config(cover=[]),
                         self.cover_config(cover={'spine-per-page': 0.05969}),
                         self.cover_config(cover={**self.cover_config()['cover'], 'spine-per-page': 0}),
-                        self.cover_config(cover={**self.cover_config()['cover'], 'bleed': -1}),
+                        self.cover_config(cover={**self.cover_config()['cover'], 'bleed-vertical': -1}),
                         self.cover_config(cover={**self.cover_config()['cover'], 'safe-margin': 105}),
                         self.cover_config(cover={**self.cover_config()['cover'], 'spine-safe-margin': True})):
             with self.subTest(settings=invalid), self.assertRaises(ValueError):
@@ -236,6 +312,8 @@ class PdfExportTests(unittest.TestCase):
                 self.assertTrue(boxes)
                 left, bottom = min(box[0] for box in boxes), min(box[1] for box in boxes)
                 right, top = max(box[2] for box in boxes), max(box[3] for box in boxes)
+                self.assertAlmostEqual((left + right) / 2, geometry['spine_center'], delta=.25)
+                self.assertAlmostEqual((bottom + top) / 2, geometry['mid_y'], delta=.25)
                 self.assertGreater(max((right - left) / geometry['spine_text_width'],
                                        (top - bottom) / geometry['spine_text_length']), .9)
                 self.assertGreaterEqual(left, geometry['spine_center'] - geometry['spine_text_width'] / 2 - .02)
@@ -251,14 +329,18 @@ class PdfExportTests(unittest.TestCase):
             import pypdfium2
         except ImportError:
             self.skipTest('pypdfium2 requis pour mesurer les caractères du PDF')
-        config = self.cover_config(title='tcrouzet.com')
-        config['cover'].update({'margin': 10, 'spine-overlay': 10, 'bleed': 12})
-        geometry = pdf_export.cover_geometry(730, config)
+        config = self.cover_config(title='tcrouzet.com', type='hardcover', page_width=209.55, page_height=279.4)
+        config['cover'].update({'margin': 10, 'spine-overlay': 10, 'spine-per-page': .0635,
+                                'spine-extra': 4.8, 'bleed-horizontal': 20, 'bleed-vertical': 18})
+        geometry = pdf_export.cover_geometry(550, config)
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / 'front-alignment.pdf'
-            pdf_export.export_cover(730, destination, config, '1996', '2025')
+            pdf_export.export_cover(550, destination, config, '1996', '2025')
             with pypdfium2.PdfDocument(destination) as pdf:
+                self.assertEqual(len(pdf), 1)
                 page = pdf[0]
+                self.assertAlmostEqual(page.get_width() * 25.4 / 72, 498.825, delta=.01)
+                self.assertAlmostEqual(page.get_height() * 25.4 / 72, 315.4, delta=.01)
                 text = page.get_textpage()
                 centers = {}
                 for label in ('tcrouzet.com', '1996–2025', 'Thierry Crouzet'):
@@ -299,6 +381,43 @@ class PdfExportTests(unittest.TestCase):
             pdf_export.export_cover(4, destination, self.cover_config(), '2026', '2026')
             tex = (pdf_export.ROOT / '_temp/pdf-book-cover/archive.tex').read_text()
             self.assertNotIn(r'\rotatebox[origin=c]{90}', tex)
+
+    @unittest.skipUnless(shutil.which('pandoc') and shutil.which('lualatex'), 'Pandoc et LuaLaTeX requis')
+    def test_hyphenation_switch_for_both_layouts(self):
+        try:
+            import pypdfium2 as pdfium
+        except ImportError:
+            self.skipTest('pypdfium2 requis pour inspecter les césures du PDF')
+
+        content = '<p>' + 'Une photographie anticonstitutionnellement incompréhensiblement expérimentation environnemental. ' * 25 + '</p>'
+        for layout in ('compact', 'carnet'):
+            for justified in (True, False):
+                for enabled in (True, False):
+                    with self.subTest(layout=layout, justification=justified, hyphenation=enabled), tempfile.TemporaryDirectory() as directory:
+                        path = Path(directory) / 'hyphenation.pdf'
+                        pdf_export.export_pdf([self.post(content=content)], path,
+                                              {'layout': layout, 'justification': justified, 'hyphenation': enabled},
+                                              build_dir=Path(directory) / 'tex')
+                        hyphens = 0
+                        with pdfium.PdfDocument(path) as pdf:
+                            for index in range(2, len(pdf)):
+                                page = pdf[index]
+                                textpage = page.get_textpage()
+                                hyphens += sum(pdfium.raw.FPDFText_IsHyphen(textpage, char) == 1
+                                               for char in range(textpage.count_chars()))
+                                textpage.close()
+                                page.close()
+                        if enabled:
+                            self.assertGreater(hyphens, 0)
+                        else:
+                            self.assertEqual(hyphens, 0)
+
+    def test_hyphenation_requires_a_boolean_and_defaults_to_false(self):
+        self.assertFalse(pdf_export.pdf_settings()['hyphenation'])
+        self.assertTrue(pdf_export.pdf_settings({'hyphenation': True})['hyphenation'])
+        for value in ('true', 1, None):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'hyphenation'):
+                pdf_export.pdf_settings({'hyphenation': value})
 
     @unittest.skipUnless(shutil.which('pandoc') and shutil.which('lualatex'), 'Pandoc et LuaLaTeX requis')
     def test_justification_switch_and_numbered_list_layout(self):
@@ -347,6 +466,79 @@ class PdfExportTests(unittest.TestCase):
         self.assertIn('"t": "Superscript"', json.dumps(articles))
         self.assertIn('"t": "Subscript"', json.dumps(articles))
         self.assertNotIn('adresse-invisible', json.dumps(articles))
+
+    @unittest.skipUnless(shutil.which('pandoc') and shutil.which('lualatex'), 'Pandoc et LuaLaTeX requis')
+    def test_paragraph_starting_with_underlined_link_does_not_overlap_its_qr(self):
+        try:
+            import pypdfium2
+        except ImportError:
+            self.skipTest('pypdfium2 requis pour mesurer les caractères du PDF')
+        content = ('<p><a href="https://example.test/texte">Un lien placé au début du paragraphe</a>, '
+                   + 'puis un texte assez long pour contourner le QR sans le recouvrir. ' * 14
+                   + '</p><p>Un second paragraphe pour poursuivre le texte.</p>')
+        for justified in (False, True):
+            with self.subTest(justification=justified), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / 'qr-link.pdf'
+                pdf_export.export_pdf([self.post(content=content)], path, {'justification': justified})
+                with pypdfium2.PdfDocument(path) as pdf:
+                    page = pdf[2]
+                    modules = [obj.get_bounds() for obj in page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_PATH])
+                               if .2 < obj.get_bounds()[2] - obj.get_bounds()[0] < 3
+                               and abs((obj.get_bounds()[2] - obj.get_bounds()[0])
+                                       - (obj.get_bounds()[3] - obj.get_bounds()[1])) < .01]
+                    self.assertTrue(modules)
+                    cx = (min(box[0] for box in modules) + max(box[2] for box in modules)) / 2
+                    cy = (min(box[1] for box in modules) + max(box[3] for box in modules)) / 2
+                    half = 7.5 * 72 / 25.4
+                    text = page.get_textpage()
+                    overlaps = []
+                    for index in range(text.count_chars()):
+                        character = text.get_text_range(index, 1)
+                        if not character.strip():
+                            continue
+                        left, bottom, right, top = text.get_charbox(index)
+                        if left < cx + half and right > cx - half and bottom < cy + half and top > cy - half:
+                            overlaps.append(character)
+                    self.assertFalse(overlaps, f'Texte superposé au QR : {"".join(overlaps)}')
+                    text.close()
+                    page.close()
+
+    @unittest.skipUnless(shutil.which('pandoc') and shutil.which('lualatex'), 'Pandoc et LuaLaTeX requis')
+    def test_lists_resume_full_width_below_the_qr(self):
+        try:
+            import pypdfium2
+        except ImportError:
+            self.skipTest('pypdfium2 requis pour mesurer les caractères du PDF')
+        words = 'Texte suffisamment long pour remplir plusieurs lignes de la liste. ' * 14
+        lists = {
+            kind: (f'<p>Introduction courte.</p><{kind}><li>{words}</li>'
+                   f'<li>DernierElement {words}</li></{kind}><p>ApresListe</p>')
+            for kind in ('ol', 'ul')
+        }
+        lists['nested'] = ('<p>Introduction courte.</p><ol><li>Premier niveau.<ul>'
+                           f'<li>{words}</li><li>{words}</li></ul></li>'
+                           f'<li>DernierElement {words}</li></ol><p>ApresListe</p>')
+        lists['list_first'] = f'<ol><li>{words}</li><li>DernierElement {words}</li></ol><p>ApresListe</p>'
+        for kind, content in lists.items():
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / 'qr-list.pdf'
+                pdf_export.export_pdf([self.post(content=content)], path,
+                                      {'justification': True, 'inside-margin': 20, 'outside-margin': 7})
+                with pypdfium2.PdfDocument(path) as pdf:
+                    page = pdf[2]
+                    text = page.get_textpage()
+                    start = text.search('DernierElement').get_next()
+                    end = text.search('ApresListe').get_next()
+                    self.assertIsNotNone(start)
+                    self.assertIsNotNone(end)
+                    right = max(text.get_charbox(index)[2] * 25.4 / 72
+                                for index in range(start[0], end[0])
+                                if text.get_text_range(index, 1).strip())
+                    column_right = 20 + (209.55 - 20 - 7 - 4) / 2
+                    self.assertGreater(right, column_right - 2)
+                    self.assertLessEqual(right, column_right + .1)
+                    text.close()
+                    page.close()
 
     @unittest.skipUnless(shutil.which('pandoc') and shutil.which('lualatex'), 'Pandoc et LuaLaTeX requis')
     def test_long_articles_continue_across_pages_without_truncation(self):
@@ -467,7 +659,9 @@ class PdfExportTests(unittest.TestCase):
             self.assertNotIn('Volume', tex)
             snapshots = {path: (path.read_bytes(), path.stat().st_mtime_ns)
                          for output in outputs for path in (output, output.with_suffix('.csv'))}
-            config['cover'].update({'color': 'F7F4B1', 'spine-color': '0', 'spine-overlay': 10})
+            config['type'] = 'hardcover'
+            config['cover'].update({'color': 'F7F4B1', 'spine-color': '0', 'spine-overlay': 10,
+                                    'spine-extra': 4.8, 'bleed-horizontal': 20, 'bleed-vertical': 18})
             pdf_export.export_covers(destination, config)
             for path, snapshot in snapshots.items():
                 self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), snapshot)
@@ -475,7 +669,9 @@ class PdfExportTests(unittest.TestCase):
                 tex = (pdf_export.ROOT / '_temp' / f'pdf-{path.stem}-cover' / 'archive.tex').read_text()
                 self.assertIn(r'\definecolor{covercolor}{HTML}{F7F4B1}', tex)
                 self.assertIn(r'\definecolor{spinecolor}{HTML}{000000}', tex)
-                self.assertIn(r'\rule{20.23876mm}{\paperheight}', tex)
+                self.assertIn('paperwidth=465.03876mm', tex)
+                self.assertIn('paperheight=333mm', tex)
+                self.assertIn(r'\rule{25.03876mm}{\paperheight}', tex)
             outputs = pdf_export.export_volumes(posts, destination, {'limit': False, 'max-pages': 1})
             self.assertEqual(outputs, [destination])
             self.assertFalse(destination.with_name('collection-cover.pdf').exists())
@@ -492,6 +688,41 @@ class PdfExportTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'premier article'):
                 pdf_export.export_pdf([self.post()], destination, {'limit': True, 'max-pages': 3})
             self.assertEqual(destination.read_bytes(), b'PDF precedent')
+
+    @unittest.skipUnless(shutil.which('pandoc') and shutil.which('lualatex'), 'Pandoc et LuaLaTeX requis')
+    def test_folios_stay_inside_text_bounds_with_mirrored_margins(self):
+        try:
+            import pypdfium2
+        except ImportError:
+            self.skipTest('pypdfium2 requis pour mesurer les caractères du PDF')
+        content = '<p>' + 'Texte témoin assez long pour remplir les deux colonnes et plusieurs pages. ' * 2000 + '</p>'
+        for bottom in (6.35, 7):
+            config = {'page_width': 209.55, 'page_height': 279.4, 'inside-margin': 20,
+                      'outside-margin': 7, 'top-magin': 7, 'bottom-magin': bottom}
+            with self.subTest(bottom_margin=bottom), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / 'folios.pdf'
+                pdf_export.export_pdf([self.post(content=content)], path, config)
+                with pypdfium2.PdfDocument(path) as pdf:
+                    self.assertGreater(len(pdf), 5)
+                    for number in (3, 4):
+                        left_margin = config['inside-margin'] if number % 2 else config['outside-margin']
+                        gutter = left_margin + (config['page_width'] - config['inside-margin'] - config['outside-margin']) / 2
+                        page = pdf[number - 1]
+                        text = page.get_textpage()
+                        folio = []
+                        for index in range(text.count_chars()):
+                            character = text.get_text_range(index, 1)
+                            if not character.strip():
+                                continue
+                            left, low, right, high = (value * 25.4 / 72 for value in text.get_charbox(index))
+                            if high < bottom + 4 and abs((left + right) / 2 - gutter) < 2:
+                                folio.append(character)
+                                self.assertGreaterEqual(low, bottom)
+                                self.assertGreaterEqual(left, gutter - 2)
+                                self.assertLessEqual(right, gutter + 2)
+                        self.assertEqual(''.join(folio), str(number))
+                        text.close()
+                        page.close()
 
     @unittest.skipUnless(shutil.which('pandoc') and shutil.which('lualatex'), 'Pandoc et LuaLaTeX requis')
     def test_colophon_does_not_add_blank_pages_when_an_odd_page_is_full(self):
